@@ -2,7 +2,7 @@
 # Ritsu Scheduler Configuration (TOML Format)
 # ==============================================================================
 # This file defines the global server settings and the scheduling rules for
-# each client process. For more details, see docs/configuration.md.
+# each client process. For more details, see docs/guides/configuration.md.
 # ==============================================================================
 
 # [server_config] - Global server settings

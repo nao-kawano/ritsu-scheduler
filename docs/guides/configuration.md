@@ -20,7 +20,7 @@ To understand how the scheduler manages execution, we distinguish between the sc
 - **`offset`**: The phase offset in running cycles applied to the execution timing of the process (`0 <= offset < interval`).
 
 <p align="center">
-  <img src="assets/cycle-terminology.drawio.svg" alt="Overview of Cycles" width="800">
+  <img src="../assets/cycle-terminology.drawio.svg" alt="Overview of Cycles" width="800">
 </p>
 
 ## Configuration File (TOML)

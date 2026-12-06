@@ -40,10 +40,10 @@ Alternatively, you can specify any configuration file path using the options abo
 
 For detailed specifications and further details, please refer to the documents in the "docs/" directory of the GitHub repository.
 Particularly useful documents include:
-- docs/configuration.md    : Configuration rules, command-line overrides, and precedence.
-- docs/logging.md          : Logging guidelines, levels, and rotation specifications.
-- docs/message-sequence.md : Communication sequence between server and clients.
-- docs/state-management.md : Process state transitions and lifecycles.
+- docs/guides/configuration.md   : Configuration rules, command-line overrides, and precedence.
+- docs/specs/logging.md          : Logging guidelines, levels, and rotation specifications.
+- docs/specs/message-sequence.md : Communication sequence between server and clients.
+- docs/specs/state-management.md : Process state transitions and lifecycles.
 
 GitHub Repository:
 https://github.com/nao-kawano/ritsu-scheduler
