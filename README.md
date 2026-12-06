@@ -16,7 +16,7 @@ Note: Ritsu targets predictable, soft real-time coordination and reproducible ex
 ## Features
 
 - **Periodic Execution**: Predictable execution based on predefined timing and cycles.
-- **Dependency Management**: Flexible scheduling based on process dependencies (sequential and parallel).
+- **Dependency Management**: Flexible scheduling based on client dependencies (sequential and parallel).
   - Example: Image processing pipelines using camera frames.
 - **Multi-Language Support**: A simple messaging protocol supporting multiple programming languages.
   - Modular transport support (UDP-based by default).
@@ -90,8 +90,8 @@ Coordinating multi-language pipelines (such as C sensor drivers, Python ML infer
 
 Ritsu complements existing systems with a focused, lightweight approach:
 
-- **Minimal Footprint & Easy Integration**: Pure standard-library coordination over modular transports (UDP by default). Works cleanly alongside existing communication middleware, shared memory, or IPC, without imposing heavy dependencies or complex build systems on client processes.
-- **Control-Plane Focus**: Ritsu strictly manages process execution timing, DAG dependencies, and lifecycle states—leaving payload data transfer (such as shared memory via [Eclipse iceoryx2](demo/iceoryx2-pipeline/README.md), ROS topics, or custom IPC) decoupled and flexible.
+- **Minimal Footprint & Easy Integration**: Pure standard-library coordination over modular transports (UDP by default). Works cleanly alongside existing communication middleware, shared memory, or IPC, without imposing heavy dependencies or complex build systems on clients.
+- **Control-Plane Focus**: Ritsu strictly manages client execution timing, DAG dependencies, and lifecycle states—leaving payload data transfer (such as shared memory via [Eclipse iceoryx2](demo/iceoryx2-pipeline/README.md), ROS topics, or custom IPC) decoupled and flexible.
 - **Deterministic & Fail-Safe**: Built-in state management handles deadline overruns and cycle skips predictably, allowing clients to transition safely into fail-safe states.
 - **Simulation & Verification First**: Design and inspect schedules visually using `rt-vis` before deploying to real hardware, and verify actual execution logs against your planned timeline.
 
@@ -138,22 +138,22 @@ Experience Ritsu's deterministic scheduling through self-contained reference dem
 
 Refer to each demo's guide in the table above for architecture diagrams, OS-specific prerequisites, and cycle-by-cycle scenario details.
 
-## Process Scheduling
+## Client Scheduling
 
-The sequence diagram below illustrates how Ritsu schedules processes.
+The sequence diagram below illustrates how Ritsu schedules clients.
 For more details, see the [documentation](./docs/README.md).
 
 ### Example Scenario: A -> (B, C)
 
-- Process A starts periodically.
-- Processes B and C start simultaneously once A completes.
+- Client A starts periodically.
+- Clients B and C start simultaneously once A completes.
 
 ```mermaid
 sequenceDiagram
   participant S as Scheduler (Ritsu)
-  participant A as Process A
-  participant B as Process B
-  participant C as Process C
+  participant A as Client A
+  participant B as Client B
+  participant C as Client C
 
   A -) S: READY
   B -) S: READY
@@ -179,7 +179,7 @@ sequenceDiagram
 ## Repository Structure
 
 - **[rt-config-rs](./rt-config-rs)**: Common configuration structures and validation logic shared between the scheduler and visualization tools.
-- **[rt-core-rs](./rt-core-rs)**: The core scheduling logic. Manages process states and dependency resolution.
+- **[rt-core-rs](./rt-core-rs)**: The core scheduling logic. Manages client scheduling states and dependency resolution.
 - **[rt-server-rs](./rt-server-rs)**: The Ritsu scheduler server. Responsible for client management, timing control, and coordinating execution with the core scheduler.
 - **[rt-message-rs](./rt-message-rs)**: Common message types and serialization protocol used for server-client communication.
 - **[rt-client-rs](./rt-client-rs)**: Client library for Rust.

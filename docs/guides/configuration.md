@@ -1,23 +1,23 @@
-# Process & Server Configuration
+# Client & Server Configuration
 
-The scheduler controls process execution based on periodic cycles and process dependencies.
+The scheduler controls client execution based on periodic cycles and client dependencies.
 
-Each process can be configured with a trigger to determine when it runs.
-These triggers can be time-based cycles or the completion of other processes.
+Each client can be configured with a trigger to determine when it runs.
+These triggers can be time-based cycles or the completion of other clients.
 
 ## Cycle & Timing Terminology
 
-To understand how the scheduler manages execution, we distinguish between the scheduler's timeline and individual process timing:
+To understand how the scheduler manages execution, we distinguish between the scheduler's timeline and individual client timing:
 
 ### 1. Scheduler Timeline (Cycles)
 - **`cycle_time_ms`**: The base time duration of each cycle in milliseconds (e.g., 50ms).
 - **`global_cycle`**: The absolute cycle count elapsed since the scheduler started its event loop.
-- **`running_cycle`**: The execution cycle count elapsed since the scheduler transitioned to the `Running` state and actively schedules process executions. It starts at `-1` (representing "not started") and increments to `0` at the first running cycle start.
+- **`running_cycle`**: The execution cycle count elapsed since the scheduler transitioned to the `Running` state and actively schedules client executions. It starts at `-1` (representing "not started") and increments to `0` at the first running cycle start.
 
-### 2. Process Timing (Start Cycle, Interval & Offset)
-- **`start_cycle`**: The initial start cycle number at which the process becomes active in units of running cycles (e.g., `0` for running from the initial cycle, `1` for delaying start by 1 cycle for pipelining).
-- **`interval`**: The scheduling interval defining how often the process runs in units of running cycles (e.g., `1` for every cycle, `2` for every other cycle).
-- **`offset`**: The phase offset in running cycles applied to the execution timing of the process (`0 <= offset < interval`).
+### 2. Client Timing (Start Cycle, Interval & Offset)
+- **`start_cycle`**: The initial start cycle number at which the client becomes active in units of running cycles (e.g., `0` for running from the initial cycle, `1` for delaying start by 1 cycle for pipelining).
+- **`interval`**: The scheduling interval defining how often the client runs in units of running cycles (e.g., `1` for every cycle, `2` for every other cycle).
+- **`offset`**: The phase offset in running cycles applied to the execution timing of the client (`0 <= offset < interval`).
 
 <p align="center">
   <img src="../assets/cycle-terminology.drawio.svg" alt="Overview of Cycles" width="800">
@@ -25,7 +25,7 @@ To understand how the scheduler manages execution, we distinguish between the sc
 
 ## Configuration File (TOML)
 
-The scheduler execution rules and server parameters are defined in a TOML configuration file. A sample template is available at `rt-server-rs/config.toml`.
+The scheduler execution rules and server parameters are defined in a TOML configuration file. A sample template is available at [rt-server-rs/config.toml](../../rt-server-rs/config.toml).
 
 By default, the server reads `config.toml` from the current working directory, but a custom file path can also be specified via command-line options (`--config`).
 
@@ -40,7 +40,7 @@ By default, the server reads `config.toml` from the current working directory, b
 
 - **Requirement**: Required | **Type**: Integer (`u32`) | **Unit**: milliseconds
 - Specifies the base duration of each cycle in milliseconds (e.g., `50`).
-  - The scheduler checks which processes should be run at each cycle.
+  - The scheduler checks which clients should be run at each cycle.
 - **Note:** This is currently implemented using an interval-based trigger.
   - The underlying architecture is designed to support various cycle triggers for future extensibility.
 
@@ -82,22 +82,22 @@ Per-client configuration options:
 #### Client ID (Key: `client_id`)
 
 - **Requirement**: Required | **Type**: Integer (`u16`) | **Range**: `0` – `999`
-- Specifies a unique ID for this process.
-  - Used to identify the client process in the scheduler communication and dependency resolution.
-  - Each client process in the configuration must have a distinct ID.
+- Specifies a unique ID for this client.
+  - Used to identify the client in the scheduler communication and dependency resolution.
+  - Each client in the configuration must have a distinct ID.
 
 #### Initial Start Cycle (Key: `start_cycle`)
 
 - **Requirement**: Required | **Type**: Integer (`u8`) | **Range**: `0` – `255` | **Unit**: cycles
-- Specifies the initial start cycle number in running cycles before the process starts execution.
+- Specifies the initial start cycle number in running cycles before the client starts execution.
   - `0`: Starts running from the beginning of the scheduler's running state.
-  - `1`: Delays initial activation by 1 running cycle. The process remains inactive during cycle `0` and begins its regular schedule starting from cycle `1`.
-  - Useful for pipelining (time-axis interleaving) by staggering duplicate task chains across consecutive cycles to maximize execution density.
+  - `1`: Delays initial activation by 1 running cycle. The client remains inactive during cycle `0` and begins its regular schedule starting from cycle `1`.
+  - Useful for pipelining (time-axis interleaving) by staggering duplicate execution chains across consecutive cycles to maximize execution density.
 
 #### Scheduling Interval (Key: `interval`)
 
 - **Requirement**: Required | **Type**: Integer (`u8`) | **Range**: `1` – `255` | **Unit**: cycles
-- Specifies how often to run the process in terms of running cycles (e.g., every cycle, every other cycle).
+- Specifies how often to run the client in terms of running cycles (e.g., every cycle, every other cycle).
   - Must not be `0`.
   - `1`: Run every running cycle (e.g., every 50ms if `cycle_time_ms = 50`).
   - `2`: Run every other running cycle (e.g., every 100ms if `cycle_time_ms = 50`).
@@ -111,41 +111,41 @@ Per-client configuration options:
   - `1`: Start running one running cycle later than the interval boundary.
   - **Constraint**: The offset value must be strictly less than `interval`.
 
-#### Process Dependencies (Key: `depends`)
+#### Client Dependencies (Key: `depends`)
 
 - **Requirement**: Required | **Type**: Array of Integers (`u16[]`)
-- Specifies a list of Client IDs (`client_id`) that must complete execution before this process can run.
+- Specifies a list of Client IDs (`client_id`) that must complete execution before this client can run.
 - **Validation Rules**:
-  - **Same Start Cycle**: All dependent processes must have the same `start_cycle` (`dep.start_cycle == client.start_cycle`).
-  - **Same Interval**: All dependent processes must have the same `interval` (`dep.interval == client.interval`).
-  - **Offset Order**: Dependent processes must have an `offset` less than or equal to this process's `offset` (`dep.offset <= client.offset`).
-  - **No Self / Duplicate Dependencies**: A process cannot depend on itself, and the same dependency cannot appear multiple times.
+  - **Same Start Cycle**: All dependent clients must have the same `start_cycle` (`dep.start_cycle == client.start_cycle`).
+  - **Same Interval**: All dependent clients must have the same `interval` (`dep.interval == client.interval`).
+  - **Offset Order**: Dependent clients must have an `offset` less than or equal to this client's `offset` (`dep.offset <= client.offset`).
+  - **No Self / Duplicate Dependencies**: A client cannot depend on itself, and the same dependency cannot appear multiple times.
   - **No Circular Dependencies**: Circular dependencies within the same interval and offset are strictly prohibited.
 - **Execution Timing (AND condition)**:
-  - This acts as an AND condition; the process only runs if both its interval/offset condition is met and all dependent processes have completed.
-  - **Same Phase (`dep.offset == client.offset`)**: The process starts immediately after the dependent process completes in the same cycle (chain execution).
-  - **Earlier Phase (`dep.offset < client.offset`)**: The process waits until its own offset is reached, verifying that the dependent process has already completed.
+  - This acts as an AND condition; the client only runs if both its interval/offset condition is met and all dependent clients have completed.
+  - **Same Phase (`dep.offset == client.offset`)**: The client starts immediately after the dependent client completes in the same cycle (chain execution).
+  - **Earlier Phase (`dep.offset < client.offset`)**: The client waits until its own offset is reached, verifying that the dependent client has already completed.
 - **Examples**:
   - `[]`: No dependencies. Runs solely based on `interval` and `offset`.
-  - `[10]`: Runs after process `10` completes.
-  - `[10, 11]`: Runs after both processes `10` and `11` complete.
+  - `[10]`: Runs after client `10` completes.
+  - `[10, 11]`: Runs after both clients `10` and `11` complete.
 - **Lifecycle and Reset**:
-  - Dependency completion flags are cleared at the start of each process's execution cycle.
-  - This ensures that a process always waits for the execution result of the _latest_ execution cycle of its dependencies, preventing premature startup due to leftover completion flags from previous execution cycles.
+  - Dependency completion flags are cleared at the start of each client's execution cycle.
+  - This ensures that a client always waits for the execution result of the _latest_ execution cycle of its dependencies, preventing premature startup due to leftover completion flags from previous execution cycles.
 
 #### Display Name (Key: `display_name`)
 
 - **Requirement**: Optional (Default: `""`) | **Type**: String | **Constraint**: Max 20 characters
 - Specifies a human-readable name for this client.
   - Used by visualization tools (like Ritsu Vis) to identify clients on charts.
-  - Does not affect the actual execution of the process in the scheduler.
+  - Does not affect the actual execution of the client in the scheduler.
 
 #### Expected Execution Duration (Key: `expected_duration_ms`)
 
 - **Requirement**: Optional (Default: `0`) | **Type**: Integer (`u32`) | **Unit**: milliseconds
 - Specifies the expected execution time for this client in milliseconds.
   - Used by visualization tools (like Ritsu Vis) to display the "planned" execution time on charts.
-  - Does not affect the actual execution of the process in the scheduler.
+  - Does not affect the actual execution of the client in the scheduler.
 
 ### Pipeline Execution Pattern (Time-Axis Interleaving)
 
@@ -198,7 +198,7 @@ Chain 2 (start_cycle=1):   -     [ A2 ]  [ B2 ]  [ A2 ]  [ B2 ]
 ```
 
 - **Cycle 0**: Only Chain 1 (`TaskA_1`) runs. Chain 2 remains inactive (`running_cycle < start_cycle`).
-- **Cycle 1**: Chain 1 executes `TaskB_1`. Chain 2 evaluates its effective cycle as `process_cycle = running_cycle - start_cycle = 1 - 1 = 0`, triggering `TaskA_2` (`0 % 2 == 0`).
+- **Cycle 1**: Chain 1 executes `TaskB_1`. Chain 2 evaluates its effective cycle as `client_cycle = running_cycle - start_cycle = 1 - 1 = 0`, triggering `TaskA_2` (`0 % 2 == 0`).
 - **Cycle 2**: Chain 1 executes `TaskA_1`. Chain 2 executes `TaskB_2` (`1 % 2 == 1`).
 
 ## Command-Line Overrides
@@ -211,7 +211,7 @@ The following table maps each configuration parameter to its corresponding comma
 | :--- | :--- | :--- | :--- | :--- |
 | **Config File Path** | *(N/A)* | `-c`, `--config <FILE>` | `./config.toml` | Path to the TOML configuration file to load. |
 | **Console Log Level** | `log_level` | `--log-level <LEVEL>` | `"info"` | Overrides console log level (`off`, `error`, `warn`, `info`, `debug`, `trace`). |
-| **Log File Directory** | `log_file_dir` | `--log-file-dir <DIR>` | `"./logs"` *(in sample)* | Specifies log directory (relative to current working directory) and enables/overrides file logging. |
+| **Log File Directory** | `log_file_dir` | `--log-file-dir <DIR>` | `""` *(disabled; `"./logs"` in sample)* | Specifies log directory (relative to current working directory) and enables/overrides file logging. |
 | **File Log Level** | `log_file_level` | `--log-file-level <LEVEL>` | `"debug"` | Overrides file log level (`off`, `error`, `warn`, `info`, `debug`, `trace`). |
 | **Disable File Logging** | *(N/A)* | `--no-log-file` | `false` | Unconditionally disables file logging regardless of TOML settings. |
 
@@ -245,10 +245,10 @@ Due to `flexi_logger` architecture, the console log stream (`duplicate_to_stderr
 - If file logging is enabled and the resolved console level is more verbose than the file level (e.g., console `debug` and file `info`), the server automatically **clamps** the console level to match the file level (`info`).
 - The startup log banner explicitly reports clamped levels:
   ```
-  - Log level:      info (clamped from debug)
-  - Log file:       logs/rt-server.log
+  - Log level: info (clamped from debug)
+  - Log file: logs/rt-server.log
   - Log file level: info
   ```
 - If file logging is disabled, the console log level operates independently without clamping.
 
-EOF
+For detailed logging formats, asynchronous file I/O, and startup log rotation rules, see [Logging Guidelines](../specs/logging.md).

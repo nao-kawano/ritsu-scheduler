@@ -6,8 +6,9 @@ This document defines the logging standards for the Ritsu scheduler server to en
 
 The server outputs logs in the following structured format:
 
-`[Timestamp] [Level] ModuleName - <ActionTag> Message`
+`Timestamp [Level] ModuleName - <ActionTag> Message`
 
+- **Timestamp:** Local timestamp with microsecond precision (`YYYY/MM/DD HH:MM:SS.ffffff`).
 - **ModuleName:** Automatically derived from the Rust module path (e.g., `process_running`).
 - **Separator (` - `):** Distinguishes metadata from the log body.
 - **ActionTag (`<...>`):** Categorizes the type of processing using angle brackets to differentiate from the log level.
@@ -68,10 +69,10 @@ The `<STAT>` tag is specifically designed for timeline visualization tools. It c
 ### Client-specific Transitions
 `<STAT> CYC:{RunningCycle} CID:{ClientID} MID:{MessageID} {Event/Transition} ({Details})`
 
-For state changes, use the `{Before} -> {After}` format. Use prefixes to distinguish between connection layers and internal process layers.
+For state changes, use the `{Before} -> {After}` format. Use prefixes to distinguish between connection layers and internal scheduling layers.
 
-- **Connection Layer:** `CID:010 MID:1 [Conn] None -> Sync`
-- **Process Layer:** `CID:010 MID:2 Ready -> Running (Cycle)`
+- **Connection Layer:** `CID:010 [Conn] None -> Sync` (`MID` is omitted for connection-layer transitions)
+- **Scheduling Layer:** `CID:010 MID:2 Ready -> Running (Cycle)`
 - **Retransmission:** `CID:010 MID:2 Ready -> Ready (Retransmit)`
 - **Discrete Event:** `CID:010 MID:1 JOIN`
 
@@ -82,7 +83,7 @@ For global events like cycle starts or server-initiated aborts, `MID` and `CID` 
 
 - **Cycle Start:** `<STAT> CYC:000000000008 START`
 - **Manager Transition:** `<STAT> CYC:000000000008 [Manager] Starting -> Running`
-- **Server Abort:** `<STAT> CYC:000000000008 ABORT (Reason: abort requested)`
+- **Server Abort:** `<STAT> CYC:000000000008 ABORT (Reason: CycleLimitReached)`
 
 ## Asynchronous File Logging & Performance
 
@@ -99,8 +100,8 @@ Due to the architectural design of `flexi_logger`, the console duplication strea
 - When file logging is active and the requested console log level is more detailed than the file log level (e.g., console `debug`, file `info`), the server automatically **clamps** the console log level to match the file log level (`info`).
 - The startup log banner explicitly displays when clamping has occurred:
   ```
-  - Log level:      info (clamped from debug)
-  - Log file:       logs/rt-server.log
+  - Log level: info (clamped from debug)
+  - Log file: logs/rt-server.log
   - Log file level: info
   ```
 - When file logging is disabled (via `--no-log-file` or omitting `log_file_dir`), the console operates independently at its requested log level without clamping.
@@ -115,7 +116,5 @@ To prevent unintended log file growth and accidental log erasure upon restart wh
   2. Existing backup files are shifted down in descending order: `rt-server.4.log` -> `rt-server.5.log`, ..., `rt-server.1.log` -> `rt-server.2.log`.
   3. The previous active log `rt-server.log` is renamed to `rt-server.1.log`.
   4. A fresh `rt-server.log` is opened for the new session.
-- **Generation Limit:** Up to 5 backup generations (`.1.log` through `.5.log`) are retained (`MAX_LOG_BACKUPS = 5`).
+- **Generation Limit:** Up to 5 backup generations (`.1.log` through `.5.log`) are retained by default (`max_backups = 5`).
 - **Fault Tolerance:** If file deletion or renaming fails (e.g., due to file locking by another application), a warning is printed to stderr and server startup proceeds without crashing.
-
-EOF

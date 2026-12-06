@@ -1,45 +1,45 @@
-# Message Sequence of SKIP scenario
+# Message Sequence of SKIP Scenario
 
-Each process has an execution cycle and dependencies.  
-The scheduler attempts to maintain these cycles and dependencies as much as possible using SKIP and LATE messages.
+Each client has an execution cycle and dependencies.
+The scheduler attempts to maintain these cycles and dependencies as much as possible using `SKIP` and `LATE` messages.
 
-At the start of each cycle, verify that the process and its dependent processes are in the Ready state.
+At the start of each cycle, the scheduler verifies that the client and its dependent clients are in the `Ready` state.
 
-- **Process Not Ready (LATE)**
-  - If the process is not in the `Ready` state by the start of the current cycle,
+- **Client Not Ready (`LATE`)**
+  - If the client is not in the `Ready` state by the start of the current cycle,
     the scheduler responds with `LATE` to the eventual `READY` request.
   - This instructs the client to send `READY` again to wait for the next cycle.
 
-- **Process Overrun**
-  - If the process is still running at the start of the new cycle, it is marked as `Overrun`.
-  - Upon completion, the scheduler skips triggering any dependent processes.
-  - The subsequent `READY` request is treated as **Process Not Ready**, and the scheduler responds with `LATE`.
+- **Client Overrun**
+  - If the client is still running at the start of the new cycle, it is marked as `Overrun`.
+  - Upon completion, the scheduler skips triggering any dependent clients.
+  - The subsequent `READY` request is treated as **Client Not Ready**, and the scheduler responds with `LATE`.
 
-- **Process Skipped (SKIP)**
-  - If a process is ready for the current cycle but cannot run, the scheduler responds with `SKIP`
-    at the process's startup timing (`on_start`). This occurs in two main scenarios:
-    1. **Co-scheduling Sync Failure**: Other processes in the same-cycle dependency group are not ready
-       (e.g., they are in Overrun, Idle, or Late states), causing all ready processes
+- **Client Skipped (`SKIP`)**
+  - If a client is ready for the current cycle but cannot run, the scheduler responds with `SKIP`
+    at the client's startup timing (`on_start`). This occurs in two main scenarios:
+    1. **Co-scheduling Sync Failure**: Other clients in the same-cycle dependency group are not ready
+       (e.g., they are in `Overrun`, `Idle`, or `Late` states), causing all ready clients
        in that same-cycle group to be skipped together. (Cascaded Skip)
-    2. **Dependency Not Met**: Preceding dependent processes that run in a different cycle (different
+    2. **Dependency Not Met**: Preceding dependent clients that run in a different cycle (different
        offset) are still running or skipped. (Autonomous Skip)
   - This notifies the client to skip the current execution and send `READY` again for the next cycle.
 
-Example: ProcessA->ProcessB scenario
+## Example: `ClientA -> ClientB` scenario
 
-### Pattern 1: Same Cycle (Floating Dependency)
+### Pattern 1: Same Cycle (Same-Phase / Floating Dependency)
 
-This scenario shows when ProcessA (interval=1, offset=0) and ProcessB (interval=1, offset=0, floating) run in the same cycle, and B depends on A.
-If A overruns, B is skipped simultaneously at the start of the cycle.
+This scenario shows when `ClientA` (`interval=1`, `offset=0`) and `ClientB` (`interval=1`, `offset=0`, same-phase dependency where `dep.offset == client.offset`, internally referred to as *floating*) run in the same cycle, and `ClientB` depends on `ClientA`.
+If `ClientA` overruns, `ClientB` is skipped simultaneously at the start of the cycle.
 
 ```mermaid
 sequenceDiagram
   participant S as Scheduler
-  participant A as ProcessA
-  participant B as ProcessB
+  participant A as ClientA
+  participant B as ClientB
 
-  Note over A: ProcessA (interval=1, offset=0)
-  Note over B: ProcessB (interval=1, offset=0, floating, depends=[A])
+  Note over A: ClientA (interval=1, offset=0)
+  Note over B: ClientB (interval=1, offset=0, floating, depends=[A])
 
   A -) S: READY
   Note over A: Ready
@@ -48,10 +48,10 @@ sequenceDiagram
 
 Note over S,B: << cycle N >>
 
-  Note over S: Check process A status.<br />-> OK (B waits for A to complete)
+  Note over S: Check Client A status.<br />-> OK (B waits for A to complete)
   S --) A: START,cycle=N (running_cycle)
   Note over A: Running
-  A ->> A: process
+  A ->> A: execute
 
 Note over S,B: << cycle N+1 >>
   Note over S: cycle N+1 starts.<br />A reaches next startup timing -> mark as Overrun.<br />B is in the same cycle group -> B is skipped.
@@ -80,17 +80,17 @@ Note over S,B: << cycle N+2 >>
 
 ### Pattern 2: Different Offsets (Offset-based Dependency)
 
-This scenario shows when ProcessA (interval=2, offset=0) and ProcessB (interval=2, offset=1) run with different offsets, and B depends on A.
-If A is still running during cycle N+1, B triggers an autonomous skip at its own startup timing, while A continues running without transitioning to Overrun.
+This scenario shows when `ClientA` (`interval=2`, `offset=0`) and `ClientB` (`interval=2`, `offset=1`) run with different offsets, and `ClientB` depends on `ClientA`.
+If `ClientA` is still running during cycle `N+1`, `ClientB` triggers an autonomous skip at its own startup timing, while `ClientA` continues running without transitioning to `Overrun`.
 
 ```mermaid
 sequenceDiagram
   participant S as Scheduler
-  participant A as ProcessA
-  participant B as ProcessB
+  participant A as ClientA
+  participant B as ClientB
 
-  Note over A: ProcessA (interval=2, offset=0)
-  Note over B: ProcessB (interval=2, offset=1, depends=[A])
+  Note over A: ClientA (interval=2, offset=0)
+  Note over B: ClientB (interval=2, offset=1, depends=[A])
 
   A -) S: READY
   Note over A: Ready
@@ -102,7 +102,7 @@ Note over S,B: << cycle N (offset=0) >>
   Note over S: cycle N starts.<br />A reaches startup timing -> OK.
   S --) A: START,cycle=N (running_cycle)
   Note over A: Running
-  A ->> A: process
+  A ->> A: execute
 
 Note over S,B: << cycle N+1 (offset=1) >>
   Note over S: cycle N+1 starts.<br />B reaches startup timing, but A is still running.<br />-> B triggers autonomous skip (A remains Running).
@@ -124,7 +124,7 @@ Note over S,B: << cycle N+2 (offset=0) >>
   S --) A: START,cycle=N+2 (running_cycle)
 ```
 
-## Examples
+## Timeline Examples
 
 - Single client A without dependency
 
@@ -146,14 +146,14 @@ gantt
     A-Done=OK: milestone, a2d, after a2,
     A-Ready: milestone, a3r, after a2d, 0.2m
 
-  section SKIP
+  section LATE (Overrun)
     A-cycle0: crit, aa0, 0, 1.25m
     A-Done=OK: milestone, aa0d, after aa0,
     A-Ready=LATE: milestone, aa1r, after aa0d, 0.2m
     A-Ready: milestone, aa2r, after aa1r,
     A-cycle2: aa2, 2, 0.75m
-    A-Done: milestone, aa2d, after aa2,
-    A-Ready: milestone, a3r, after aa2d, 0.2m
+    A-Done=OK: milestone, aa2d, after aa2,
+    A-Ready: milestone, aa3r, after aa2d, 0.2m
 ```
 
 - Client B depends on client A
@@ -205,7 +205,7 @@ gantt
     A-cycle0: aaa0, 0, 0.5m
     A-Done=OK: milestone, aaa0d, after aaa0,
     A-Ready: milestone, aaa1r, after aaa0, 0.2m
-    A-Skip: milestone, aaa1s, 1,
+    A-SKIP: milestone, aaa1s, 1,
     A-Ready: milestone, aaa2r, after aaa1s, 0.2m
     A-cycle2: aaa2, 2, 0.5m
     A-Done=OK: milestone, aaa2d, after aaa2,
@@ -219,5 +219,3 @@ gantt
     B-Done=OK: milestone, bbb2d, after bbb2,
     B-Ready: milestone, bbb3r, after bbb2d, 0.2m
 ```
-
-EOF

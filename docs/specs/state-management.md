@@ -9,7 +9,7 @@ essential for developing and maintaining Ritsu effectively.
 ## Client Side
 
 This section details the state management on the client-side,
-illustrating the process flow that each client should implement.
+illustrating the execution flow that each client should implement.
 
 ```mermaid
 stateDiagram-v2
@@ -20,21 +20,20 @@ stateDiagram-v2
     Connecting --> Ready : Recv JOINED,version=1
     note left of Ready : (entry) Send READY
 
-    State Active {
+    state Active {
         Ready --> Running : Recv START,cycle=N (running_cycle)
         Ready --> Ready : Recv SKIP,cycle=N or LATE,cycle=N (running_cycle)
 
-        Running --> Idle : Process Complete
+        Running --> Idle : Execution Complete
         note right of Idle : (entry) Send DONE
 
-        Idle --> Ready : Recv always OK
+        Idle --> Ready : Recv OK
     }
 
-    Ready --> Disconnecting : Recv ERROR
-    Active --> Disconnecting : error in client
+    Active --> Disconnecting : Recv ERROR or client error
     note left of Disconnecting : (entry) Send EXIT
 
-    Disconnecting --> [*] : Recv always OK
+    Disconnecting --> [*] : Recv OK
 ```
 
 ## Server Side
@@ -42,7 +41,7 @@ stateDiagram-v2
 This section explains how the server manages the states of each client internally.
 
 Understanding the server-side state management is critical for ensuring proper coordination and
-control of client processes.
+control of clients.
 
 ```mermaid
 stateDiagram-v2
@@ -56,7 +55,7 @@ stateDiagram-v2
     Exiting --> None : Recv EXIT / Send OK
     Active --> None : Recv EXIT / Send OK
 
-    State Active {
+    state Active {
         note right of Ready : hold response until cycle and dependency met
         Ready --> Running : cycle and dependency met / Send START
         Running --> Idle : Recv DONE / Send OK
@@ -97,20 +96,18 @@ Note:
   - Client is Idle.
   - Server skips the run for the current cycle. The Server sends `SKIP` to the client and waits for `READY` again.
   - This happens when the client is ready, but the execution is skipped due to any of the following:
-    - The client's dependencies that run in a different cycle (different offset) are not met (e.g., the preceding process is still running).
-    - Other processes in the same cycle (same offset) are not ready (e.g., they are still running from the previous cycle, or haven't sent a READY request yet).
-    - A preceding process in the same cycle is skipped, cascading the skip state to its same-cycle (floating) descendants.
+    - The client's dependencies that run in a different cycle (different offset) are not met (e.g., the preceding client is still running).
+    - Other clients in the same cycle (same offset) are not ready (e.g., they are still running from the previous cycle, or haven't sent a `READY` request yet).
+    - A preceding client in the same cycle is skipped, cascading the skip state to its same-cycle (same-offset, internally *floating*) descendants.
 - Late
   - Client is Idle.
   - Server skips the run for the current cycle. It waits for `READY` and responds with `LATE`.
   - This happens when:
     - The server has not received `READY` by the start of the current cycle and keeps waiting for `READY`.
-    - The server detected that an overrun process is complete and is waiting for `READY`.
+    - The server detected that an overrun client is complete and is waiting for `READY`.
 - Exiting
   - Client is Disconnecting.
   - Server is waiting for `EXIT`.
   - **Note on Server Shutdown**: Based on the request-response model, shutdown notifications are delivered exclusively via `ERROR` responses.
     - Clients in the `Ready` state (waiting for response) receive an immediate `ERROR` and transition to `Exiting`.
     - Other clients transition to `Exiting` after receiving an `ERROR` in response to their next request (typically `READY`).
-
-EOF

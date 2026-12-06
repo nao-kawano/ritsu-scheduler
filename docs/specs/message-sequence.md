@@ -12,8 +12,8 @@ The client starts by sending a "JOIN" and "READY" message to the server.
 ```mermaid
 sequenceDiagram
   participant S as Scheduler
-  participant A as ProcessA
-  participant B as ProcessB
+  participant A as ClientA (CID:001)
+  participant B as ClientB (CID:002)
 
   Note over A: None
   Note over B: None
@@ -32,7 +32,7 @@ sequenceDiagram
   B -) S: READY
   Note over B: Ready
 
-  Note over S,B: all process is joined and ready, startup completed
+  Note over S,B: All clients are joined and ready, startup completed
 
   Note over S,B: ( Processing... )
 
@@ -52,7 +52,7 @@ sequenceDiagram
     S --) B: OK
       Note over B: None
 
-  else Process initiated shutdown
+  else Client initiated shutdown
     Note over B: send EXIT
     B -) S: EXIT
       Note over B: Disconnecting
@@ -68,20 +68,20 @@ sequenceDiagram
       Note over A: None
   end
 
-  Note over S,B: all process is exited, shutdown complete
+  Note over S,B: All clients have exited, shutdown completed
 ```
 
 ## Basic Scheduling
 
-- Process A starts periodically
-- Process B and C start when A completes
+- Client A starts periodically
+- Client B and C start when A completes
 
 ```mermaid
 sequenceDiagram
   participant S as Scheduler
-  participant A as ProcessA
-  participant B as ProcessB
-  participant C as ProcessC
+  participant A as ClientA
+  participant B as ClientB
+  participant C as ClientC
 
   A -) S: READY
     Note over A: Ready
@@ -91,26 +91,26 @@ sequenceDiagram
     Note over C: Ready
 
   S ->> S: trigger (time-based)
-  Note over S: check dependency -> run Process A
+  Note over S: check dependency -> run Client A
 
-  S --) A: START,cycle=1
+  S --) A: START,cycle=0
   Note over A: Running
-  A ->> A: process
+  A ->> A: execute
   A -) S: DONE
   Note over A: Idle
   S --) A: OK
 
-  Note over S: check dependency -> run Process B and C
-  S --) B: START,cycle=1
+  Note over S: check dependency -> run Client B and C
+  S --) B: START,cycle=0
   Note over B: Running
-  S --) C: START,cycle=1
+  S --) C: START,cycle=0
   Note over C: Running
 
   A -) S: READY
     Note over A: Ready
 
-  B ->> B: process
-  C ->> C: process
+  B ->> B: execute
+  C ->> C: execute
 
   B -) S: DONE
   Note over B: Idle
@@ -127,5 +127,3 @@ sequenceDiagram
   S ->> S: trigger (time-based)
   Note over S,C: same pattern as before
 ```
-
-EOF

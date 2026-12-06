@@ -19,12 +19,12 @@ Extra:
   Key=Value
 Key:
   - "version": Protocol version (e.g. "1"). Used in "JOIN" and "JOINED".
-  - "cycle": Current cycle count.
+  - "cycle": Current running cycle count (0-indexed).
     It is a 64-bit signed integer (`i64`) formatted as a string (up to 12 digits, e.g. "123" or "999999999999").
-    Client applications parsing this value must use a 64-bit integer type (like `i64` in Rust, `long` in C++, 
+    Client applications parsing this value must use a 64-bit integer type (like `i64` in Rust, `int64_t` in C/C++,
     or standard `int` in Python) to prevent overflow.
     Included in "START", "SKIP", "LATE" for "READY" request.
-  - "reason": Error reason (e.g. "IncompatibleVersion"). Included in "ERROR".
+  - "reason": Error reason (e.g. "IncompatibleVersion", "Shutdown", "ClientExit", "CycleLimitReached"). Included in "ERROR".
   - "cid": Client ID (e.g. "001"). Used with "reason=ClientExit" to specify the source of the exit.
 ```
 
@@ -38,12 +38,12 @@ MessageType is divided into requests from the client and responses from the serv
   - The client requests to join the scheduling group.
   - **Extras**: Must include `version=N`.
 - "READY"
-  - The client notifies the server that it's ready to start the process.
+  - The client notifies the server that it's ready to start execution.
   - The client must wait for a response from the server.
     - The server holds the response until the trigger for this client is ready.
 - "DONE"
-  - The client notifies the server that the process is completed.
-    - The server triggers the next dependent process.
+  - The client notifies the server that its execution is completed.
+    - The server triggers the next dependent client.
   - After sending "DONE", the client needs to send "READY" to request the next trigger.
 - "EXIT"
   - The client notifies the server that it's going to exit.
@@ -56,7 +56,7 @@ MessageType is divided into requests from the client and responses from the serv
   - **Extras**: Includes `version=N`.
 - "START"
   - Returned for "READY".
-  - Indicates that the trigger is ready and the process should start.
+  - Indicates that the trigger is ready and the client should start execution.
   - **Extras**: Includes `cycle=N`.
 - "OK"
   - Returned for "DONE", "EXIT".
@@ -68,7 +68,7 @@ MessageType is divided into requests from the client and responses from the serv
   - **Extras**: Includes `cycle=N`.
 - "LATE"
   - Returned for "READY".
-  - Indicates that the process has overrun and missed the next trigger.
+  - Indicates that the client has overrun and missed the next trigger.
   - The client needs to send "READY" again to request the next trigger.
   - **Extras**: Includes `cycle=N`.
 - "ERROR"
@@ -90,5 +90,3 @@ MessageType is divided into requests from the client and responses from the serv
 - NOTE:
   - Messages are exchanged sequentially, one at a time.
   - A single digit is used because it is sufficient to distinguish each message from the previous one.
-
-EOF

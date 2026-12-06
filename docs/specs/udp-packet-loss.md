@@ -1,4 +1,4 @@
-# Design Study for UDP Packet Loss scenarios
+# UDP Packet Loss Recovery
 
 This document outlines the expected behavior during UDP packet loss
 based on the state management and message format definitions.
@@ -16,44 +16,43 @@ based on the state management and message format definitions.
 #### Guidelines
 
 - `JOIN`
-  - Retransmission interval: approximately 3ms
-  - Number of retries: Until connected (or timeout after a few seconds)
+  - Retransmission interval: `3ms` (`0.003s`)
+  - Number of retries: `5`
   - On expiration: Error/Terminate
-- `READY` (before cyclic operation)
-  - Retransmission interval: Set to a value longer than one execution cycle with a safety margin (e.g., 120ms if interval=2 with cycle_time_ms=50).
-    - **Note**: A significantly longer interval (e.g., several seconds) is recommended
-      to accommodate the system-wide startup sequence and minimize network load until all clients are ready.
-  - Number of retries: Until cyclic operation starts
+- `READY` (before cyclic operation / startup phase)
+  - Retransmission interval: `5s` (`5.0s` default)
+    - **Note**: A multi-second interval is used during startup to accommodate the system-wide startup sequence and minimize network load until all clients are ready.
+  - Number of retries: Derived from `startup_wait_sec / 5.0` (retries until cyclic operation starts or the configured startup wait time expires)
   - On expiration: sends `EXIT`
 - `READY` (in cyclic operation)
-  - Retransmission timeout: Set to a value longer than two execution cycles with a safety margin (e.g., 220ms if interval=2 with cycle_time_ms=50).
+  - Retransmission timeout: Set to a value longer than two execution cycles with a safety margin (default: `2.2x` the client execution interval, e.g., `220ms` when `interval=2` and `cycle_time_ms=50`).
     - **Note**: This coefficient of `2.2` (or greater) is required to prevent unexpected timeouts
-      during execution skips (where the client must wait for a skipped cycle plus the preceding process's execution time in the next active cycle).
-  - Number of retries: 3
+      during execution skips (where the client must wait for a skipped cycle plus the preceding client's execution time in the next active cycle).
+  - Number of retries: `3`
   - On expiration: sends `EXIT`
 - `DONE`
-  - Retransmission interval: approximately 3ms
-  - Number of retries: 5
+  - Retransmission interval: `3ms` (`0.003s`)
+  - Number of retries: `5`
   - On expiration: sends `EXIT`
 - `EXIT`
-  - Retransmission interval: approximately 3ms
-  - Number of retries: 5
+  - Retransmission interval: `3ms` (`0.003s`)
+  - Number of retries: `5`
   - On expiration: terminate
 
 ### Duplicate Discard
 
-- The client assigns a unique `MessageID` to each request (see `message-format.md`).
+- The client assigns a unique `MessageID` to each request (see [message-format.md](./message-format.md)).
   - **Important**: The same `MessageID` MUST be used for retransmissions of the same request.
   - A new `MessageID` is assigned when sending a new request (e.g., for the next cycle).
 - The server includes the `MessageID` of the corresponding request in the response.
 - The client checks the ID in the response:
   - Discards responses that do not match the current waiting `MessageID`.
 
-## Scenario Verification
+## Packet Loss Scenarios
 
-Refer to `state-management.md` for state definitions.
+Refer to [state-management.md](./state-management.md) for state definitions.
 
-## Upstream Case (Client to Server)
+### Upstream Case (Client to Server)
 
 The server does not receive the client's request.
 
@@ -66,16 +65,16 @@ The server does not receive the client's request.
   - Server state: `Sync`
   - Action: Server keeps waiting.
   - Recovery: Client retransmits `READY`. Server receives it, transitions to `Ready` (internal wait).
-  - Duplicate: If Server receives `READY` while in `READY`, holds response to client.
+  - Duplicate: If Server receives `READY` while in `Ready`, holds response to client.
 - `READY` (in cyclic operation)
   - Server state: `Idle`
   - Action: Server does not receive `READY`. At the start of the next cycle, the server transitions the client state from `Idle` to `Late`.
   - Recovery:
-    - The client's request times out (after >1 cycle time). The client retransmits `READY` with the same `MessageID`.
+    - The client's request times out (after >2 execution cycles). The client retransmits `READY` with the same `MessageID`.
     - The server, now in the `Late` state for that client, receives the retransmitted `READY`.
     - The server responds with `LATE,cycle=...`, including the `MessageID` of the request.
     - The client receives `LATE`, sends a new `READY` for the next cycle, and waits again.
-  - Duplicate: If Server receives `READY` while in `READY`, holds response to client.
+  - Duplicate: If Server receives `READY` while in `Ready`, holds response to client.
 - `DONE`
   - Server state: `Running`
   - Action: Server keeps waiting. If the next cycle starts before `DONE` is received, the server transitions the client state to `Overrun`.
@@ -87,7 +86,7 @@ The server does not receive the client's request.
   - Recovery: Client retransmits `EXIT`. Server sends `OK` and transitions to `None`.
   - Duplicate: If Server receives `EXIT` while in `None`, it resends `OK` to confirm termination.
 
-## Downstream Case (Server to Client)
+### Downstream Case (Server to Client)
 
 The server receives the client's request, but the client does not receive the response.
 
@@ -123,12 +122,7 @@ The server receives the client's request, but the client does not receive the re
 ## Summary of Server Responsibilities
 
 1. **Idempotency**:
-
-- The server handles duplicate requests based on its current state.
-- It ensures the response includes the `MessageID` from the request so the client can verify it.
-
+   - The server handles duplicate requests based on its current state.
+   - It ensures the response includes the `MessageID` from the request so the client can verify it.
 2. **State Consistency**:
-
-- The server must ensure that retransmissions do not cause invalid state transitions (e.g., starting a new cycle prematurely).
-
-EOF
+   - The server must ensure that retransmissions do not cause invalid state transitions (e.g., starting a new cycle prematurely).

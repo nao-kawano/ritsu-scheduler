@@ -6,8 +6,8 @@ Documentation for Ritsu is organized into **Guides** for users integrating and o
 
 User-facing guides and configuration references.
 
-- [Process & Server Configuration](./guides/configuration.md)
-  - Configuration for process dependencies, timing, server settings, and command-line overrides.
+- [Client & Server Configuration](./guides/configuration.md)
+  - Configuration for client dependencies, timing, server settings, and command-line overrides.
 
 ### Related Quickstarts & SDK Guides
 
