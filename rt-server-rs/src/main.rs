@@ -38,6 +38,7 @@ use manager::{EventManager, ManagerState};
 use clap::Parser;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 use std::sync::mpsc;
 #[cfg(feature = "perf-log")]
 use std::time;
@@ -72,32 +73,30 @@ struct Args {
 /* -------------------------------------------------------------------------- */
 
 /// Resolves application-specific CLI arguments and configuration file into a generic LogConfig.
-fn resolve_log_config(args: &Args, config: &SchedulerConfig) -> LogConfig {
+fn resolve_log_config(args: &Args, config: &SchedulerConfig) -> Result<LogConfig, String> {
     let server_cfg = &config.server_config;
 
-    // Resolve console log level (CLI > config file)
+    // Resolve console log level (CLI > config file).
     let console_level_str = if !args.log_level.is_empty() {
         &args.log_level
     } else {
         &server_cfg.log_level
     };
-    let console_level = logging::parse_level(console_level_str).unwrap_or_else(|e| {
-        eprintln!("Invalid console log level: {}", e);
-        std::process::exit(1);
-    });
+    let console_level = logging::parse_level(console_level_str)
+        .map_err(|e| format!("Invalid console log level: {}", e))?;
 
-    // Resolve file logging directory and target path
+    // Resolve file logging directory and target path.
     let file_dir = if args.no_log_file {
         None
     } else if !args.log_file_dir.is_empty() {
-        // CLI --log-file-dir is resolved relative to current working directory
+        // CLI --log-file-dir is resolved relative to current working directory.
         Some(PathBuf::from(&args.log_file_dir))
     } else if !server_cfg.log_file_dir.is_empty() {
         let p = Path::new(&server_cfg.log_file_dir);
         if p.is_absolute() {
             Some(p.to_path_buf())
         } else {
-            // Config file log_file_dir is resolved relative to configuration file location
+            // Config file log_file_dir is resolved relative to configuration file location.
             let config_dir = Path::new(&args.config).parent().unwrap_or(Path::new(""));
             Some(config_dir.join(p))
         }
@@ -105,52 +104,42 @@ fn resolve_log_config(args: &Args, config: &SchedulerConfig) -> LogConfig {
         None
     };
 
-    // Resolve file log level
+    // Resolve file log level.
     let file_level = if file_dir.is_some() {
         let file_level_str = if !args.log_file_level.is_empty() {
             &args.log_file_level
         } else {
             &server_cfg.log_file_level
         };
-        logging::parse_level(file_level_str).unwrap_or_else(|e| {
-            eprintln!("Invalid file log level: {}", e);
-            std::process::exit(1);
-        })
+        logging::parse_level(file_level_str)
+            .map_err(|e| format!("Invalid file log level: {}", e))?
     } else {
         log::LevelFilter::Off
     };
 
-    LogConfig {
+    Ok(LogConfig {
         console_level,
         file_dir,
         file_basename: String::from("rt-server"),
         file_level,
         max_backups: 5,
-    }
+    })
 }
 
 /* -------------------------------------------------------------------------- */
 
 /// Reads and parses the configuration file into SchedulerConfig.
 /// Returns both the parsed configuration and the raw file content.
-fn read_config(path: &str) -> (SchedulerConfig, String) {
-    let content = match fs::read_to_string(path) {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("Failed to read config file {}: {}", path, e);
-            std::process::exit(1);
-        }
-    };
+fn read_config(path: &str) -> Result<(SchedulerConfig, String), String> {
+    // Read raw configuration file.
+    let content = fs::read_to_string(path)
+        .map_err(|e| format!("Failed to read config file {}: {}", path, e))?;
 
-    let config: SchedulerConfig = match toml::from_str(&content) {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("Failed to parse config file {}: {}", path, e);
-            std::process::exit(1);
-        }
-    };
+    // Parse TOML content into SchedulerConfig.
+    let config: SchedulerConfig = toml::from_str(&content)
+        .map_err(|e| format!("Failed to parse config file {}: {}", path, e))?;
 
-    (config, content)
+    Ok((config, content))
 }
 
 /* -------------------------------------------------------------------------- */
@@ -245,20 +234,35 @@ impl PerfMetrics {
 
 /* -------------------------------------------------------------------------- */
 
-fn main() {
+fn main() -> ExitCode {
     // Parse command line arguments first to handle --help/--version options or syntax errors
     // without printing any log initialization messages.
     let args = Args::parse();
 
     // Read and parse configuration file before logger setup.
-    let (config, raw_config) = read_config(&args.config);
+    let (config, raw_config) = match read_config(&args.config) {
+        Ok(res) => res,
+        Err(e) => {
+            eprintln!("{}", e);
+            return ExitCode::FAILURE;
+        }
+    };
 
     // Resolve logging configuration and initialize asynchronous logger.
-    let log_cfg = resolve_log_config(&args, &config);
-    let _logger_handle = logging::init(&log_cfg).unwrap_or_else(|e| {
-        eprintln!("Failed to initialize logger: {}", e);
-        std::process::exit(1);
-    });
+    let log_cfg = match resolve_log_config(&args, &config) {
+        Ok(cfg) => cfg,
+        Err(e) => {
+            eprintln!("{}", e);
+            return ExitCode::FAILURE;
+        }
+    };
+    let _logger_handle = match logging::init(&log_cfg) {
+        Ok(handle) => handle,
+        Err(e) => {
+            eprintln!("Failed to initialize logger: {}", e);
+            return ExitCode::FAILURE;
+        }
+    };
 
     info!("# Starting Ritsu server v{}", env!("CARGO_PKG_VERSION"));
     info!("- Config file: {}", args.config);
@@ -288,7 +292,7 @@ fn main() {
             "Configuration validation failed for file {}. Please check your configuration.",
             args.config
         );
-        std::process::exit(1);
+        return ExitCode::FAILURE;
     }
 
     // derive execution rules.
@@ -319,21 +323,24 @@ fn main() {
 
     info!("Waiting for clients: CID [{}]...", cids_str);
 
-    // setup client connector.
+    // Setup client connector.
     let tx_client = tx.clone();
     let transport = Box::new(UdpTransport::new(config.server_config.port));
     let mut client_connector = ClientConnector::new(transport);
-    client_connector
-        .start(tx_client)
-        .expect("Failed to start client connector");
+    if let Err(e) = client_connector.start(tx_client) {
+        error!("Failed to start client connector: {}", e);
+        return ExitCode::FAILURE;
+    }
 
-    // setup cycle generator.
+    // Setup cycle generator.
     let tx_cycle = tx.clone();
     let trigger = Box::new(IntervalTrigger::new(config.server_config.cycle_time_ms));
     let mut cycle = CycleGenerator::new(trigger);
-    cycle
-        .start(tx_cycle)
-        .expect("Failed to start cycle generator");
+    if let Err(e) = cycle.start(tx_cycle) {
+        error!("Failed to start cycle generator: {}", e);
+        client_connector.stop();
+        return ExitCode::FAILURE;
+    }
 
     // install Ctrl+C handler for shutdown.
     let tx_abort = tx.clone();
@@ -378,4 +385,6 @@ fn main() {
 
     info!("----------------------------------------");
     info!("# Ritsu server stopped, bye!");
+
+    ExitCode::SUCCESS
 }

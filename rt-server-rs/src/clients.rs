@@ -64,20 +64,36 @@ impl ClientConnector {
         }
     }
 
-    /// Starts the receiver thread.
+    /// Starts the receiver thread and waits for transport initialization to complete.
     pub fn start(&mut self, tx_channel: mpsc::Sender<Event>) -> Result<(), String> {
+        // Prevent double start while a receiver thread is already running.
+        if self.thread_handle.is_some() {
+            return Err(String::from("already started"));
+        }
+
         info!("starting");
 
+        // Prepare shared state and startup synchronization channel.
+        self.stop_flag.store(false, Ordering::Relaxed);
         let transport = Arc::clone(&self.transport);
         let stop_flag = Arc::clone(&self.stop_flag);
+        let (tx_ready, rx_ready) = mpsc::channel::<Result<(), String>>();
 
-        self.thread_handle = Some(thread::spawn(move || {
+        // Spawn receiver thread and run transport lifecycle within the thread.
+        let handle = thread::spawn(move || {
             debug!("receive thread started");
-            // Initialize transport.
+
+            // Initialize transport and notify startup result.
             if let Err(e) = transport.on_start() {
-                error!("failed to start transport: {}", e);
+                debug!("failed to start transport: {}", e);
+                let _ = tx_ready.send(Err(e));
                 return;
             }
+            if tx_ready.send(Ok(())).is_err() {
+                transport.on_shutdown();
+                return;
+            }
+
             // Receive loop.
             loop {
                 match transport.receive(&stop_flag) {
@@ -100,12 +116,29 @@ impl ClientConnector {
                     }
                 }
             }
+
             // Cleanup.
             transport.on_shutdown();
             debug!("receive thread stopped");
-        }));
+        });
 
-        Ok(())
+        // Wait for startup result from the receiver thread.
+        match rx_ready.recv() {
+            Ok(Ok(())) => {
+                self.thread_handle = Some(handle);
+                Ok(())
+            }
+            Ok(Err(e)) => {
+                let _ = handle.join();
+                Err(e)
+            }
+            Err(_) => {
+                let _ = handle.join();
+                Err(String::from(
+                    "receive thread terminated unexpectedly during startup",
+                ))
+            }
+        }
     }
 
     /// Stops the receiver thread.
@@ -132,5 +165,165 @@ impl ClientConnector {
         if let Err(e) = self.transport.send_all(msgs) {
             error!("failed to send responses: {}", e);
         }
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    /// Configures how MockTransport behaves during on_start().
+    enum MockStartBehavior {
+        Ok,
+        Err(String),
+        Panic,
+    }
+
+    /// Mock transport for verifying ClientConnector startup synchronization and lifecycle.
+    struct MockTransport {
+        behavior: MockStartBehavior,
+        on_start_count: Arc<AtomicUsize>,
+        on_shutdown_count: Arc<AtomicUsize>,
+    }
+
+    impl MockTransport {
+        /// Creates a new mock transport with shared lifecycle counters.
+        fn new(
+            behavior: MockStartBehavior,
+            on_start_count: Arc<AtomicUsize>,
+            on_shutdown_count: Arc<AtomicUsize>,
+        ) -> Self {
+            Self {
+                behavior,
+                on_start_count,
+                on_shutdown_count,
+            }
+        }
+    }
+
+    impl ClientTransport for MockTransport {
+        fn on_start(&self) -> Result<(), String> {
+            self.on_start_count.fetch_add(1, Ordering::SeqCst);
+            match &self.behavior {
+                MockStartBehavior::Ok => Ok(()),
+                MockStartBehavior::Err(msg) => Err(msg.clone()),
+                MockStartBehavior::Panic => panic!("simulated panic in transport on_start"),
+            }
+        }
+
+        fn on_shutdown(&self) {
+            self.on_shutdown_count.fetch_add(1, Ordering::SeqCst);
+        }
+
+        fn receive(&self, stop_flag: &Arc<AtomicBool>) -> Result<Option<Message>, String> {
+            while !stop_flag.load(Ordering::Relaxed) {
+                thread::sleep(time::Duration::from_millis(5));
+            }
+            Ok(None)
+        }
+
+        fn send_all(&self, _msgs: Vec<Message>) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn test_start_success_and_stop() {
+        // Prepare connector with a mock transport that succeeds on start.
+        let on_start_count = Arc::new(AtomicUsize::new(0));
+        let on_shutdown_count = Arc::new(AtomicUsize::new(0));
+        let transport = MockTransport::new(
+            MockStartBehavior::Ok,
+            Arc::clone(&on_start_count),
+            Arc::clone(&on_shutdown_count),
+        );
+        let mut connector = ClientConnector::new(Box::new(transport));
+        let (tx, _rx) = mpsc::channel();
+
+        // Start connector and verify on_start() completed synchronously before returning.
+        assert!(connector.start(tx).is_ok());
+        assert!(connector.thread_handle.is_some());
+        assert_eq!(on_start_count.load(Ordering::SeqCst), 1);
+        assert_eq!(on_shutdown_count.load(Ordering::SeqCst), 0);
+
+        // Stop connector and verify cleanup completed.
+        connector.stop();
+        assert!(connector.thread_handle.is_none());
+        assert_eq!(on_shutdown_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn test_start_failure_returns_err_without_shutdown() {
+        // Prepare connector with a mock transport that fails on start.
+        let on_start_count = Arc::new(AtomicUsize::new(0));
+        let on_shutdown_count = Arc::new(AtomicUsize::new(0));
+        let transport = MockTransport::new(
+            MockStartBehavior::Err(String::from("bind failed")),
+            Arc::clone(&on_start_count),
+            Arc::clone(&on_shutdown_count),
+        );
+        let mut connector = ClientConnector::new(Box::new(transport));
+        let (tx, _rx) = mpsc::channel();
+
+        // Start must propagate the error and leave no unjoined thread handle.
+        let result = connector.start(tx);
+        assert_eq!(result, Err(String::from("bind failed")));
+        assert!(connector.thread_handle.is_none());
+        assert_eq!(on_start_count.load(Ordering::SeqCst), 1);
+        assert_eq!(on_shutdown_count.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn test_start_panic_in_on_start_returns_err() {
+        // Prepare connector with a mock transport that panics during on_start().
+        let on_start_count = Arc::new(AtomicUsize::new(0));
+        let on_shutdown_count = Arc::new(AtomicUsize::new(0));
+        let transport = MockTransport::new(
+            MockStartBehavior::Panic,
+            Arc::clone(&on_start_count),
+            Arc::clone(&on_shutdown_count),
+        );
+        let mut connector = ClientConnector::new(Box::new(transport));
+        let (tx, _rx) = mpsc::channel();
+
+        // Start must catch unexpected thread termination without panicking or hanging.
+        let result = connector.start(tx);
+        assert!(result.is_err());
+        assert!(
+            result
+                .unwrap_err()
+                .contains("terminated unexpectedly during startup")
+        );
+        assert!(connector.thread_handle.is_none());
+        assert_eq!(on_start_count.load(Ordering::SeqCst), 1);
+        assert_eq!(on_shutdown_count.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn test_start_double_start_returns_err() {
+        // Start connector once normally.
+        let on_start_count = Arc::new(AtomicUsize::new(0));
+        let on_shutdown_count = Arc::new(AtomicUsize::new(0));
+        let transport = MockTransport::new(
+            MockStartBehavior::Ok,
+            Arc::clone(&on_start_count),
+            Arc::clone(&on_shutdown_count),
+        );
+        let mut connector = ClientConnector::new(Box::new(transport));
+        let (tx, _rx) = mpsc::channel();
+        assert!(connector.start(tx.clone()).is_ok());
+
+        // Second start must be rejected without spawning another thread.
+        let result = connector.start(tx);
+        assert_eq!(result, Err(String::from("already started")));
+        assert_eq!(on_start_count.load(Ordering::SeqCst), 1);
+
+        // Original thread must remain cleanly stoppable.
+        connector.stop();
+        assert!(connector.thread_handle.is_none());
+        assert_eq!(on_shutdown_count.load(Ordering::SeqCst), 1);
     }
 }
