@@ -6,16 +6,23 @@ Ritsu Server is the core server component of Ritsu Scheduler.
 ■ How to Run
 
 This program is a console application.
-While it can be started by double-clicking, it is highly recommended to run it from a terminal (such as Command Prompt or PowerShell) so that you can see the log output and keep the window open in case of errors.
+Run it from a terminal so that you can see the log output and keep the window open in case of errors.
 
-By default, the server loads "config.toml" from the current working directory:
+By default, the server loads "config.toml" from the current working directory.
+
+Windows (Command Prompt / PowerShell):
 
     .\rt-server.exe
-
-You can also specify command-line arguments to override settings:
-
-    .\rt-server.exe --config path/to/your_config.toml
+    .\rt-server.exe --config path\to\your_config.toml
     .\rt-server.exe --log-level debug --no-log-file
+
+Linux (Terminal):
+
+    ./rt-server
+    ./rt-server --config path/to/your_config.toml
+    ./rt-server --log-level debug --no-log-file
+
+If "./rt-server" lacks execute permission after extraction, run "chmod +x rt-server" first.
 
 Common command-line options:
 - -c, --config <FILE>       : Path to the configuration file (default: ./config.toml).

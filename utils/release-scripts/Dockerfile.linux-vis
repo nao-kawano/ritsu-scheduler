@@ -1,0 +1,66 @@
+# Copyright 2026 Naoyuki Kawano
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+# ==============================================================================
+#
+# Ubuntu 24.04 LTS build environment for generating the rt-vis Linux x64 AppImage.
+
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Install Tauri v2 Linux build dependencies and AppImage packaging utilities.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    wget \
+    file \
+    build-essential \
+    pkg-config \
+    patchelf \
+    libwebkit2gtk-4.1-dev \
+    libgtk-3-dev \
+    libssl-dev \
+    libayatana-appindicator3-dev \
+    librsvg2-dev \
+    libxdo-dev \
+    desktop-file-utils \
+    xdg-utils \
+    libfuse2t64 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Node.js 26 LTS (meets Vite >= 22.12 and aligns with Ubuntu 24.04 lifecycle).
+RUN curl -fsSL https://deb.nodesource.com/setup_26.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/* \
+    && node --version && npm --version
+
+# Install Rust stable toolchain via rustup.
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:$PATH
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+    | sh -s -- -y --profile minimal --default-toolchain stable \
+    && rustc --version && cargo --version
+
+# Configure build defaults:
+# - NO_STRIP=true works around linuxdeploy strip errors on .relr.dyn in Ubuntu 24.04.
+# - APPIMAGE_EXTRACT_AND_RUN=1 allows AppImage tools to run inside FUSE-less containers.
+# - CARGO_TARGET_DIR and npm_config_cache isolate build caches in Docker named volumes.
+ENV NO_STRIP=true \
+    APPIMAGE_EXTRACT_AND_RUN=1 \
+    CARGO_TARGET_DIR=/cache/target \
+    npm_config_cache=/cache/npm
+
+WORKDIR /work

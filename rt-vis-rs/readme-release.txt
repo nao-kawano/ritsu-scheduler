@@ -5,7 +5,15 @@ Ritsu Visualizer is an interactive visualization and schedule design tool for Ri
 
 ■ How to Run
 
+Windows:
 Double-click "rt-vis.exe" to launch the application.
+
+Linux:
+Run "./rt-vis.AppImage" from a terminal or file manager. The file already includes execute permission when extracted from the ".tar.gz" archive (if needed, run "chmod +x rt-vis.AppImage").
+
+If your Linux environment does not support FUSE (e.g., minimal systems without libfuse2 or restricted FUSE access), run:
+
+    ./rt-vis.AppImage --appimage-extract-and-run
 
 ■ Operating Modes
 
