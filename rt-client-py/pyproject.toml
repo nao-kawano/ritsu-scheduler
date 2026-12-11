@@ -11,7 +11,7 @@ license = { text = "Apache-2.0" }
 authors = [
     { name = "Naoyuki Kawano" }
 ]
-requires-python = ">=3.9"
+requires-python = ">=3.12"
 keywords = ["scheduler", "deterministic", "robotics", "orchestrator"]
 classifiers = [
     "Programming Language :: Python :: 3",
