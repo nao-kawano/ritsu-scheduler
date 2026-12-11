@@ -20,18 +20,18 @@ The demo simulates an Autonomous Mobile Robot (AMR) obstacle-avoidance pipeline 
 Ensure the following toolchains are installed on your system before running the demo:
 
 ### Windows
-- **Rust toolchain** (`cargo`, `rustc`): Version 1.85 or later (required for Rust edition `2024`).
+- **Rust toolchain** (`cargo`, `rustc`): Version 1.85 or later (required for Rust edition `2024`; 1.94 or later when building `rt-vis` from source).
 - **CMake**: Version 3.14 or later.
 - **C/C++ Build Tools**: Visual Studio 2022 with the "Desktop development with C++" workload (MSVC).
 - **Python 3**: Version 3.12 or later (accessible via `py` or `python`).
-- **Node.js & npm**: Version 18 or later (required only when building `rt-vis` from source; optional if using the pre-built Windows binary).
+- **Node.js & npm**: Version 22.12 or later (required only when building `rt-vis` from source; optional if using the pre-built Windows binary).
 
 ### Linux / macOS
-- **Rust toolchain** (`cargo`, `rustc`): Version 1.85 or later (required for Rust edition `2024`).
+- **Rust toolchain** (`cargo`, `rustc`): Version 1.85 or later (required for Rust edition `2024`; 1.94 or later when building `rt-vis` from source).
 - **CMake**: Version 3.14 or later.
 - **C/C++ Compiler**: GCC (>= 9) or Clang (C11 support).
 - **Python 3**: Version 3.12 or later (`python3` or `python`).
-- **Node.js & npm**: Version 18 or later (required for `rt-vis`).
+- **Node.js & npm**: Version 22.12 or later (required for `rt-vis`).
 
 ---
 

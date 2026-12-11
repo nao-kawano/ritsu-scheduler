@@ -127,7 +127,7 @@ Experience Ritsu's deterministic scheduling through self-contained reference dem
 2. **Inspect with the visualizer (`rt-vis`)**:  
    Launch `rt-vis` and open `demo/<demo-name>/logs/rt-server.log` in **Analyze** mode to inspect scheduled vs. actual timelines, timing and jitter statistics, budget margins, and anomaly events:
    - **Pre-built binary (Windows):** Download the latest release from [GitHub Releases](https://github.com/nao-kawano/ritsu-scheduler/releases) and run `rt-vis.exe`.
-   - **From source (Windows / Linux / macOS, requires Node.js >= 18):**
+   - **From source (Windows / Linux / macOS, requires Rust >= 1.94, Node.js >= 22.12):**
      ```bash
      # Install frontend dependencies (first time only)
      npm --prefix rt-vis-rs install

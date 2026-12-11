@@ -20,14 +20,14 @@ The demo runs a 3-node perception-to-actuation pipeline at **10 Hz (100 ms cycle
 Ensure the following toolchains are installed on your system before running the demo:
 
 ### Windows
-- **Rust toolchain** (`cargo`, `rustc`): Version 1.85 or later (required for Rust edition `2024`).
+- **Rust toolchain** (`cargo`, `rustc`): Version 1.85 or later (required for Rust edition `2024`; 1.94 or later when building `rt-vis` from source).
 - **Python 3**: Version 3.12 or later (accessible via `py` or `python`, with the `venv` module).
-- **Node.js & npm**: Version 18 or later (required only when building `rt-vis` from source; optional if using the pre-built Windows binary).
+- **Node.js & npm**: Version 22.12 or later (required only when building `rt-vis` from source; optional if using the pre-built Windows binary).
 
 ### Linux / macOS
-- **Rust toolchain** (`cargo`, `rustc`): Version 1.85 or later (required for Rust edition `2024`).
+- **Rust toolchain** (`cargo`, `rustc`): Version 1.85 or later (required for Rust edition `2024`; 1.94 or later when building `rt-vis` from source).
 - **Python 3**: Version 3.12 or later (`python3`, with `python3-venv` installed on Debian/Ubuntu).
-- **Node.js & npm**: Version 18 or later (required only for `rt-vis`).
+- **Node.js & npm**: Version 22.12 or later (required only for `rt-vis`).
 
 > [!NOTE]
 > `iceoryx2==0.10.0` for Python does **not** need to be installed globally. The launch scripts automatically manage an isolated virtual environment at `demo/iceoryx2-pipeline/.venv`.
