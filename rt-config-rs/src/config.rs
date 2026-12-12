@@ -19,12 +19,76 @@
 use rt_message::CLIENT_ID_MAX;
 
 use std::collections::{HashMap, HashSet};
+use std::net::Ipv4Addr;
 
 #[cfg(test)]
 #[path = "config_test.rs"]
 mod config_test;
 
 /* -------------------------------------------------------------------------- */
+
+/// Transport configuration for the server.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum TransportConfig {
+    Udp { addr: String, port: u16 },
+}
+
+impl Default for TransportConfig {
+    fn default() -> Self {
+        Self::Udp {
+            addr: "127.0.0.1".to_string(),
+            port: 7878,
+        }
+    }
+}
+
+impl std::fmt::Display for TransportConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Udp { addr, port } => write!(f, "udp ({}:{})", addr, port),
+        }
+    }
+}
+
+impl TransportConfig {
+    /// Validate transport-specific fields and return any error messages.
+    pub fn validate(&self) -> Result<(), Vec<String>> {
+        let mut errors = Vec::new();
+        match self {
+            Self::Udp { addr, port } => {
+                if addr.parse::<Ipv4Addr>().is_err() {
+                    errors.push(format!("Invalid IPv4 address '{}'", addr));
+                }
+                if *port == 0 {
+                    errors.push("Port must be between 1 and 65535 (got 0)".to_string());
+                }
+            }
+        }
+
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+
+/// Dedicated error type for server configuration validation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerConfigError {
+    pub errors: Vec<String>,
+}
+
+impl std::fmt::Display for ServerConfigError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "[ServerConfig] {}", self.errors.join(", "))
+    }
+}
+
+impl std::error::Error for ServerConfigError {}
 
 fn default_log_level() -> String {
     "info".to_string()
@@ -37,7 +101,6 @@ fn default_log_file_level() -> String {
 /// Configuration for the server.
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub struct ServerConfig {
-    pub port: u16,
     pub cycle_time_ms: u32,
     #[serde(default)]
     pub stats_interval_cycle: u32,
@@ -51,20 +114,47 @@ pub struct ServerConfig {
     /// File log level filter (e.g. "debug", "info"). Defaults to "debug".
     #[serde(default = "default_log_file_level")]
     pub log_file_level: String,
+
+    /// Transport endpoint configuration.
+    /// NOTE: Must remain after all scalar fields to avoid TOML `ValueAfterTable` serialization errors.
+    pub transport: TransportConfig,
 }
 
 impl Default for ServerConfig {
     fn default() -> Self {
         Self {
-            port: 7878,
             cycle_time_ms: 50,
             stats_interval_cycle: 0,
             log_level: default_log_level(),
             log_file_dir: String::new(),
             log_file_level: default_log_file_level(),
+            transport: TransportConfig::default(),
         }
     }
 }
+
+impl ServerConfig {
+    /// Validate server configuration parameters and transport settings.
+    pub fn validate(&self) -> Result<(), ServerConfigError> {
+        let mut errors = Vec::new();
+        // Validate cycle_time_ms.
+        if self.cycle_time_ms == 0 {
+            errors.push("Cycle time (cycle_time_ms) must not be zero".to_string());
+        }
+        // Validate transport settings.
+        if let Err(transport_errors) = self.transport.validate() {
+            errors.extend(transport_errors);
+        }
+
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(ServerConfigError { errors })
+        }
+    }
+}
+
+/* -------------------------------------------------------------------------- */
 
 /// Dedicated error type for client configuration validation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -238,6 +328,32 @@ pub struct ClientRule {
     pub is_floating: bool,
 }
 
+/// Combined validation error for the scheduler configuration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SchedulerConfigError {
+    pub server_errors: Vec<String>,
+    pub client_errors: HashMap<u16, Vec<String>>,
+}
+
+impl std::fmt::Display for SchedulerConfigError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut parts = Vec::new();
+        if !self.server_errors.is_empty() {
+            parts.push(format!("[ServerConfig] {}", self.server_errors.join(", ")));
+        }
+        let mut cids: Vec<u16> = self.client_errors.keys().copied().collect();
+        cids.sort_unstable();
+        for cid in cids {
+            if let Some(errs) = self.client_errors.get(&cid) {
+                parts.push(format!("[ClientConfig CID:{:03}] {}", cid, errs.join(", ")));
+            }
+        }
+        write!(f, "{}", parts.join("; "))
+    }
+}
+
+impl std::error::Error for SchedulerConfigError {}
+
 /// Root configuration for the scheduler.
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub struct SchedulerConfig {
@@ -246,17 +362,23 @@ pub struct SchedulerConfig {
 }
 
 impl SchedulerConfig {
-    /// Validate all client configurations.
-    /// Returns Ok(()) if all configurations are valid, or a map of error messages per Client ID.
-    pub fn validate(&self) -> Result<(), HashMap<u16, Vec<String>>> {
-        let mut errors: HashMap<u16, Vec<String>> = HashMap::new();
+    /// Validate server and client configurations.
+    /// Returns Ok(()) if all configurations are valid, or combined validation errors.
+    pub fn validate(&self) -> Result<(), SchedulerConfigError> {
+        // Validate server configuration.
+        let server_errors = match self.server_config.validate() {
+            Ok(()) => Vec::new(),
+            Err(e) => e.errors,
+        };
+
+        let mut client_errors: HashMap<u16, Vec<String>> = HashMap::new();
 
         // Check for duplicate Client IDs and create a lookup map.
         let mut configs: HashMap<u16, &ClientConfig> =
             HashMap::with_capacity(self.client_configs.len());
         for client in &self.client_configs {
             if configs.insert(client.client_id, client).is_some() {
-                errors
+                client_errors
                     .entry(client.client_id)
                     .or_default()
                     .push(format!("Duplicate client ID {:03}", client.client_id));
@@ -265,7 +387,7 @@ impl SchedulerConfig {
 
         // Validate each client's dependencies and individual settings.
         for client in &self.client_configs {
-            let mut client_errors = match client.validate() {
+            let mut item_errors = match client.validate() {
                 Ok(()) => Vec::new(),
                 Err(e) => e.errors,
             };
@@ -275,28 +397,28 @@ impl SchedulerConfig {
                     Some(dep_config) => {
                         // All dependent processes must have the same start_cycle.
                         if dep_config.start_cycle != client.start_cycle {
-                            client_errors.push(format!(
+                            item_errors.push(format!(
                                 "Dependent process CID:{:03} has different start_cycle ({} vs {})",
                                 dep_config.client_id, dep_config.start_cycle, client.start_cycle
                             ));
                         }
                         // All dependent processes must have the same interval.
                         if dep_config.interval != client.interval {
-                            client_errors.push(format!(
+                            item_errors.push(format!(
                                 "Dependent process CID:{:03} has different interval ({} vs {})",
                                 dep_config.client_id, dep_config.interval, client.interval
                             ));
                         }
                         // Dependent processes must not have a future offset.
                         if dep_config.offset > client.offset {
-                            client_errors.push(format!(
+                            item_errors.push(format!(
                                 "Dependent process CID:{:03} has larger offset ({} > {})",
                                 dep_config.client_id, dep_config.offset, client.offset
                             ));
                         }
                     }
                     None => {
-                        client_errors.push(format!(
+                        item_errors.push(format!(
                             "Dependent process CID:{:03} does not exist",
                             depend_id
                         ));
@@ -304,8 +426,8 @@ impl SchedulerConfig {
                 }
             }
 
-            if !client_errors.is_empty() {
-                errors.insert(client.client_id, client_errors);
+            if !item_errors.is_empty() {
+                client_errors.insert(client.client_id, item_errors);
             }
         }
 
@@ -319,15 +441,18 @@ impl SchedulerConfig {
                     &configs,
                     &mut visit_states,
                     &mut path,
-                    &mut errors,
+                    &mut client_errors,
                 );
             }
         }
 
-        if errors.is_empty() {
+        if server_errors.is_empty() && client_errors.is_empty() {
             Ok(())
         } else {
-            Err(errors)
+            Err(SchedulerConfigError {
+                server_errors,
+                client_errors,
+            })
         }
     }
 

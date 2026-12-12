@@ -24,4 +24,7 @@ pub use config::ClientConfigBuilder;
 pub use config::ClientConfigError;
 pub use config::ClientRule;
 pub use config::SchedulerConfig;
+pub use config::SchedulerConfigError;
 pub use config::ServerConfig;
+pub use config::ServerConfigError;
+pub use config::TransportConfig;
