@@ -41,7 +41,6 @@ fn make_config(clients: Vec<(u16, u32)>) -> SchedulerConfig {
         .collect();
     SchedulerConfig {
         server_config: ServerConfig {
-            port: 7878,
             cycle_time_ms: 50,
             ..Default::default()
         },
@@ -909,9 +908,12 @@ fn test_nearest_rank_abs_percentile_signed_boundaries() {
 fn test_parse_log_anomaly_ordering_and_positive_jitter_summary_compat() {
     let log_str = "\
 2026/09/06 00:01:24.000000 [INFO ] server - <CONFIG> [server_config]
-2026/09/06 00:01:24.000000 [INFO ] server - <CONFIG> port = 7878
 2026/09/06 00:01:24.000000 [INFO ] server - <CONFIG> cycle_time_ms = 50
 2026/09/06 00:01:24.000000 [INFO ] server - <CONFIG> stats_interval_cycle = 0
+2026/09/06 00:01:24.000000 [INFO ] server - <CONFIG> [server_config.transport]
+2026/09/06 00:01:24.000000 [INFO ] server - <CONFIG> type = \"udp\"
+2026/09/06 00:01:24.000000 [INFO ] server - <CONFIG> addr = \"127.0.0.1\"
+2026/09/06 00:01:24.000000 [INFO ] server - <CONFIG> port = 7878
 2026/09/06 00:01:24.000000 [INFO ] server - <CONFIG> [[client_configs]]
 2026/09/06 00:01:24.000000 [INFO ] server - <CONFIG> client_id = 10
 2026/09/06 00:01:24.000000 [INFO ] server - <CONFIG> start_cycle = 0

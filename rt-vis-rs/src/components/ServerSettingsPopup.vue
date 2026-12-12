@@ -22,7 +22,7 @@
 
 import { ref, computed, watch, onMounted } from 'vue';
 import { useConfig } from '../composables/useConfig';
-import { LOG_LEVELS, getLogLevelPriority } from '../types/config';
+import { LOG_LEVELS, TRANSPORT_TYPES, getLogLevelPriority } from '../types/config';
 import type { ServerConfig } from '../types/config';
 
 // -----------------------------------------------------------------------------
@@ -43,7 +43,16 @@ const { activeConfig, updateServerConfig, closeServerSettings } = useConfig();
 // -----------------------------------------------------------------------------
 // Constants & Layout
 
-// (none)
+/**
+ * Strictly matches IPv4 dotted-decimal octets (0-255 without leading zeros).
+ * NOTE: Mirrors Rust std::net::Ipv4Addr::from_str validation rules in rt-config-rs.
+ */
+const IPV4_REGEX =
+  /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d)$/;
+
+const PORT_MIN = 1;
+const PORT_MAX = 65535;
+const PRIVILEGED_PORT_MAX = 1023;
 
 // -----------------------------------------------------------------------------
 // Local State & Computed
@@ -57,14 +66,42 @@ const dialogRef = ref<HTMLDialogElement | null>(null);
 /**
  * Working draft of the server configuration to protect SSOT until Apply is pressed.
  */
-const draft = ref<ServerConfig>({ ...activeConfig.value.server_config });
+const draft = ref<ServerConfig>({
+  ...activeConfig.value.server_config,
+  transport: { ...activeConfig.value.server_config.transport },
+});
 
 /**
  * Whether file logging is enabled based on directory input.
  */
 const isFileLogEnabled = computed(() => draft.value.log_file_dir.trim() !== '');
 
+// --- Transport Validation ---
+
+const isAddrValid = computed(() => isValidIpv4(draft.value.transport.addr.trim()));
+
+const isPortValid = computed(() => isValidPort(draft.value.transport.port));
+
+const isFormValid = computed(() => isAddrValid.value && isPortValid.value);
+
 // --- Hints with Fixed Height Reservation (Layout Immobility) ---
+
+const hintAddr = computed(() => {
+  if (!isAddrValid.value) {
+    return 'Enter a valid IPv4 address (e.g. 127.0.0.1)';
+  }
+  return '';
+});
+
+const hintPort = computed(() => {
+  if (!isPortValid.value) {
+    return 'Enter an integer between 1 and 65535';
+  }
+  if (draft.value.transport.port <= PRIVILEGED_PORT_MAX) {
+    return '* Ports 1–1023 may require elevated privileges';
+  }
+  return '';
+});
 
 const hintStats = computed(() => {
   const stats = draft.value.stats_interval_cycle;
@@ -100,6 +137,20 @@ const hintFileLevel = computed(() => {
 // Methods & Logic
 
 /**
+ * Validates whether the given string is a canonical IPv4 dotted-decimal address.
+ */
+const isValidIpv4 = (addr: string): boolean => {
+  return IPV4_REGEX.test(addr);
+};
+
+/**
+ * Validates whether the given value is an integer port within [PORT_MIN, PORT_MAX].
+ */
+const isValidPort = (port: unknown): port is number => {
+  return typeof port === 'number' && Number.isInteger(port) && port >= PORT_MIN && port <= PORT_MAX;
+};
+
+/**
  * Formats a duration in milliseconds to a human-readable string.
  */
 const formatDuration = (totalMs: number): string => {
@@ -132,6 +183,8 @@ const onCancel = () => {
 };
 
 const onApply = () => {
+  if (!isFormValid.value) return;
+
   let stats = draft.value.stats_interval_cycle;
   if (typeof stats !== 'number' || isNaN(stats) || stats < 0) {
     stats = 0;
@@ -142,6 +195,11 @@ const onApply = () => {
     log_level: draft.value.log_level,
     log_file_dir: draft.value.log_file_dir.trim(),
     log_file_level: draft.value.log_file_level,
+    transport: {
+      type: draft.value.transport.type,
+      addr: draft.value.transport.addr.trim(),
+      port: draft.value.transport.port,
+    },
   });
   closeServerSettings();
 };
@@ -184,6 +242,38 @@ onMounted(() => {
       <h3>Server Settings</h3>
       <form @submit.prevent="onApply">
         <div class="dialog-body">
+          <div class="dialog-section-header">Transport</div>
+
+          <div class="form-group">
+            <label class="rt-input-label">Type</label>
+            <div class="input-wrapper">
+              <select v-model="draft.transport.type" class="rt-input">
+                <option v-for="t in TRANSPORT_TYPES" :key="t" :value="t">
+                  {{ t.toUpperCase() }}
+                </option>
+              </select>
+              <div class="field-hint"></div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="rt-input-label">Address</label>
+            <div class="input-wrapper">
+              <input type="text" v-model="draft.transport.addr" placeholder="e.g. 127.0.0.1" class="rt-input"
+                :class="{ 'is-invalid': !isAddrValid }" />
+              <div class="field-hint" :class="{ 'is-error': !isAddrValid }">{{ hintAddr }}</div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="rt-input-label">Port</label>
+            <div class="input-wrapper">
+              <input type="number" v-model.number="draft.transport.port" min="1" max="65535" step="1" required
+                class="rt-input" :class="{ 'is-invalid': !isPortValid }" />
+              <div class="field-hint" :class="{ 'is-error': !isPortValid }">{{ hintPort }}</div>
+            </div>
+          </div>
+
           <div class="dialog-section-header">Logging &amp; Statistics</div>
 
           <div class="form-group">
@@ -229,7 +319,7 @@ onMounted(() => {
 
         <div class="dialog-actions">
           <button type="button" class="rt-btn rt-btn-secondary" @click="onCancel">Cancel</button>
-          <button type="submit" class="rt-btn rt-btn-primary">Apply</button>
+          <button type="submit" class="rt-btn rt-btn-primary" :disabled="!isFormValid">Apply</button>
         </div>
       </form>
     </div>
@@ -297,5 +387,7 @@ onMounted(() => {
  * States & Modifiers
  * ----------------------------------------------------------------------------- */
 
-/* (none) */
+.field-hint.is-error {
+  color: var(--rt-color-error);
+}
 </style>

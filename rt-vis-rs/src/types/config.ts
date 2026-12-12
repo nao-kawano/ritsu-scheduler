@@ -18,6 +18,31 @@
  */
 
 /**
+ * Permitted server transport types.
+ */
+export const TRANSPORT_TYPES = ['udp'] as const;
+export type TransportType = (typeof TRANSPORT_TYPES)[number];
+
+/**
+ * Transport endpoint configuration for the server.
+ * Mirrors rt_config::TransportConfig tagged enum structure.
+ */
+export type TransportConfig = {
+  type: 'udp';
+  addr: string;
+  port: number;
+};
+
+/**
+ * Default baseline configuration for server transport settings.
+ */
+export const DEFAULT_TRANSPORT_CONFIG: Readonly<TransportConfig> = Object.freeze({
+  type: 'udp',
+  addr: '127.0.0.1',
+  port: 7878,
+});
+
+/**
  * Permitted log levels in ascending order of verbosity.
  */
 export const LOG_LEVELS = ['off', 'error', 'warn', 'info', 'debug', 'trace'] as const;
@@ -42,12 +67,12 @@ export const getLogLevelPriority = (level: string): number => {
 };
 
 export interface ServerConfig {
-  port: number;
   cycle_time_ms: number;
   stats_interval_cycle: number;
   log_level: LogLevel;
   log_file_dir: string;
   log_file_level: LogLevel;
+  transport: TransportConfig;
 }
 
 export interface ClientConfig {
@@ -64,12 +89,12 @@ export interface ClientConfig {
  * Default baseline configuration for server settings.
  */
 export const DEFAULT_SERVER_CONFIG: Readonly<ServerConfig> = Object.freeze({
-  port: 7878,
   cycle_time_ms: 50,
   stats_interval_cycle: 0,
   log_level: DEFAULT_LOG_LEVEL,
   log_file_dir: '',
   log_file_level: DEFAULT_LOG_FILE_LEVEL,
+  transport: DEFAULT_TRANSPORT_CONFIG,
 });
 
 /**

@@ -18,7 +18,6 @@ use rt_config::{ClientConfig, SchedulerConfig, ServerConfig};
 fn create_config(clients: Vec<ClientConfig>) -> SchedulerConfig {
     SchedulerConfig {
         server_config: ServerConfig {
-            port: 8080,
             cycle_time_ms: 100,
             stats_interval_cycle: 1,
             ..Default::default()
@@ -630,4 +629,43 @@ fn test_simulate_plan_empty_and_invalid_return_none_stats() {
     let invalid_res = simulate_plan(invalid_cfg).unwrap();
     assert!(!invalid_res.config_errors.is_empty());
     assert!(invalid_res.concurrency_stats.is_none());
+}
+
+#[test]
+fn test_simulate_plan_invalid_server_config_returns_err() {
+    init_test_logger();
+
+    // Invalid IPv4 address -> Err with server validation message.
+    let mut bad_addr_cfg = create_config(vec![
+        ClientConfig::builder(1, 1)
+            .expected_duration_ms(10)
+            .build()
+            .unwrap(),
+    ]);
+    bad_addr_cfg.server_config.transport = rt_config::TransportConfig::Udp {
+        addr: "not-an-ip".to_string(),
+        port: 7878,
+    };
+    let err = simulate_plan(bad_addr_cfg).unwrap_err();
+    assert!(err.contains("Invalid IPv4 address"));
+
+    // Port 0 -> Err.
+    let mut zero_port_cfg = create_config(vec![
+        ClientConfig::builder(1, 1)
+            .expected_duration_ms(10)
+            .build()
+            .unwrap(),
+    ]);
+    zero_port_cfg.server_config.transport = rt_config::TransportConfig::Udp {
+        addr: "127.0.0.1".to_string(),
+        port: 0,
+    };
+    let err = simulate_plan(zero_port_cfg).unwrap_err();
+    assert!(err.contains("Port must be between 1 and 65535"));
+
+    // cycle_time_ms == 0 -> Err even when client_configs is empty.
+    let mut zero_cycle_cfg = create_config(Vec::new());
+    zero_cycle_cfg.server_config.cycle_time_ms = 0;
+    let err = simulate_plan(zero_cycle_cfg).unwrap_err();
+    assert!(err.contains("Cycle time"));
 }

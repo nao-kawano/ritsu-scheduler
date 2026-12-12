@@ -366,12 +366,17 @@ body.is-dragging-resize * {
   transition: background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s, filter 0.2s;
 }
 
+.rt-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .rt-btn-primary {
   background: var(--rt-color-primary);
   color: var(--rt-color-on-primary);
 }
 
-.rt-btn-primary:hover {
+.rt-btn-primary:not(:disabled):hover {
   box-shadow: 0 2px 8px color-mix(in srgb, var(--rt-color-primary) 40%, transparent);
   filter: brightness(1.1);
 }
@@ -382,7 +387,7 @@ body.is-dragging-resize * {
   color: var(--rt-color-text);
 }
 
-.rt-btn-secondary:hover {
+.rt-btn-secondary:not(:disabled):hover {
   border-color: var(--rt-color-primary);
   background: var(--rt-color-surface);
   color: var(--rt-color-primary);
@@ -394,7 +399,7 @@ body.is-dragging-resize * {
   color: var(--rt-color-error);
 }
 
-.rt-btn-danger:hover {
+.rt-btn-danger:not(:disabled):hover {
   background: var(--rt-color-error-container);
   color: var(--rt-color-on-error-container);
 }
@@ -413,7 +418,7 @@ body.is-dragging-resize * {
   color: var(--rt-color-text-dim);
 }
 
-.rt-btn-ghost:hover {
+.rt-btn-ghost:not(:disabled):hover {
   background: var(--rt-color-surface-header);
   color: var(--rt-color-text);
 }
@@ -523,7 +528,8 @@ body.is-dragging-resize * {
   box-shadow: var(--rt-bshadow-focus);
 }
 
-.rt-input:invalid {
+.rt-input:invalid,
+.rt-input.is-invalid {
   border-color: var(--rt-color-error);
   box-shadow: var(--rt-bshadow-invalid);
 }
@@ -729,7 +735,7 @@ body.is-dragging-resize * {
   color: var(--rt-color-primary);
 }
 
-.dialog-content > form {
+.dialog-content>form {
   display: flex;
   flex: 1;
   flex-direction: column;

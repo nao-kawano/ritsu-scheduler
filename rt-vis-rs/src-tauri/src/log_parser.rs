@@ -426,7 +426,7 @@ fn parse_embedded_config(config_lines: &[String]) -> Result<SchedulerConfig, Str
     let cfg: SchedulerConfig = toml::from_str(&config_toml)
         .map_err(|e| format!("Failed to parse embedded config: {}", e))?;
     cfg.validate()
-        .map_err(|e| format!("Config validation failed: {:?}", e))?;
+        .map_err(|e| format!("Config validation failed: {}", e))?;
     Ok(cfg)
 }
 

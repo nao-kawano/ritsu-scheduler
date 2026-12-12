@@ -33,9 +33,12 @@ const LOG_FOLLOW_OVERRUN: &str =
 
 /// Minimal synthetic log reproducing UDP retransmissions during startup and runtime.
 const SAMPLE_LOG_RETRANSMIT: &str = r#"2026/09/06 00:00:00.000000 [INFO ] main - <CONFIG> [server_config]
-2026/09/06 00:00:00.001000 [INFO ] main - <CONFIG> port = 7878
 2026/09/06 00:00:00.002000 [INFO ] main - <CONFIG> cycle_time_ms = 50
 2026/09/06 00:00:00.003000 [INFO ] main - <CONFIG> stats_interval_cycle = 0
+2026/09/06 00:00:00.003100 [INFO ] main - <CONFIG> [server_config.transport]
+2026/09/06 00:00:00.003200 [INFO ] main - <CONFIG> type = "udp"
+2026/09/06 00:00:00.003300 [INFO ] main - <CONFIG> addr = "127.0.0.1"
+2026/09/06 00:00:00.003400 [INFO ] main - <CONFIG> port = 7878
 2026/09/06 00:00:00.004000 [INFO ] main - <CONFIG> [[client_configs]]
 2026/09/06 00:00:00.005000 [INFO ] main - <CONFIG> client_id = 1
 2026/09/06 00:00:00.005500 [INFO ] main - <CONFIG> start_cycle = 0
@@ -54,9 +57,12 @@ const SAMPLE_LOG_RETRANSMIT: &str = r#"2026/09/06 00:00:00.000000 [INFO ] main -
 
 /// Minimal synthetic log exercising positive, negative, and zero cycle-to-cycle start jitter.
 const SAMPLE_LOG_SIGNED_JITTER: &str = r#"2026/09/06 00:00:00.000000 [INFO ] main - <CONFIG> [server_config]
-2026/09/06 00:00:00.001000 [INFO ] main - <CONFIG> port = 7878
 2026/09/06 00:00:00.002000 [INFO ] main - <CONFIG> cycle_time_ms = 50
 2026/09/06 00:00:00.003000 [INFO ] main - <CONFIG> stats_interval_cycle = 0
+2026/09/06 00:00:00.003100 [INFO ] main - <CONFIG> [server_config.transport]
+2026/09/06 00:00:00.003200 [INFO ] main - <CONFIG> type = "udp"
+2026/09/06 00:00:00.003300 [INFO ] main - <CONFIG> addr = "127.0.0.1"
+2026/09/06 00:00:00.003400 [INFO ] main - <CONFIG> port = 7878
 2026/09/06 00:00:00.004000 [INFO ] main - <CONFIG> [[client_configs]]
 2026/09/06 00:00:00.005000 [INFO ] main - <CONFIG> client_id = 1
 2026/09/06 00:00:00.006000 [INFO ] main - <CONFIG> start_cycle = 0
@@ -85,7 +91,13 @@ fn test_parse_real_log_normal() {
     let store = parse_log_str(LOG_NORMAL).expect("Failed to parse real normal log");
 
     // Verify configuration and summary metadata
-    assert_eq!(store.summary.config.server_config.port, 7901);
+    assert_eq!(
+        store.summary.config.server_config.transport,
+        rt_config::TransportConfig::Udp {
+            addr: "127.0.0.1".to_string(),
+            port: 7901,
+        }
+    );
     assert_eq!(store.summary.config.server_config.cycle_time_ms, 50);
     assert_eq!(store.summary.config.client_configs.len(), 3);
     assert_eq!(store.summary.total_cycles, 9); // CYC: 0 to 8
@@ -309,10 +321,10 @@ fn test_parse_error_missing_config() {
 /// Validates graceful closing of in-flight execution when log ends abruptly.
 #[test]
 fn test_parse_truncated_log_safety() {
-    // Slice real log up to line 53:
-    // Line 52 is CYC:0 START, Line 53 is CID:010 Ready -> Running (task start).
-    // Truncating at line 53 leaves CID 10 in-flight (before Line 54: Running -> Idle).
-    let truncated_log: String = LOG_NORMAL.lines().take(53).collect::<Vec<_>>().join("\n");
+    // Slice real log up to line 56:
+    // Line 55 is CYC:0 START, Line 56 is CID:010 Ready -> Running (task start).
+    // Truncating at line 56 leaves CID 10 in-flight (before Line 57: Running -> Idle).
+    let truncated_log: String = LOG_NORMAL.lines().take(56).collect::<Vec<_>>().join("\n");
     let store = parse_log_str(&truncated_log).expect("Should safely handle truncated log");
 
     let execs_cid10 = store.executions_by_cid.get(&10).expect("CID 10 not found");
@@ -345,4 +357,28 @@ fn test_parse_cycle_jitter_positive_and_negative() {
         .expect("jitter stats should exist");
     assert_eq!(jitter.min_us, -350);
     assert_eq!(jitter.max_us, 250);
+}
+
+/// Validates error reporting when embedded server transport configuration is invalid.
+#[test]
+fn test_parse_error_invalid_server_config() {
+    let log_invalid_transport = r#"2026/09/06 00:00:00.000000 [INFO ] main - <CONFIG> [server_config]
+2026/09/06 00:00:00.001000 [INFO ] main - <CONFIG> cycle_time_ms = 50
+2026/09/06 00:00:00.002000 [INFO ] main - <CONFIG> stats_interval_cycle = 0
+2026/09/06 00:00:00.003000 [INFO ] main - <CONFIG> [server_config.transport]
+2026/09/06 00:00:00.004000 [INFO ] main - <CONFIG> type = "udp"
+2026/09/06 00:00:00.005000 [INFO ] main - <CONFIG> addr = "invalid-ip"
+2026/09/06 00:00:00.006000 [INFO ] main - <CONFIG> port = 0
+2026/09/06 00:00:00.007000 [INFO ] main - <CONFIG> [[client_configs]]
+2026/09/06 00:00:00.008000 [INFO ] main - <CONFIG> client_id = 1
+2026/09/06 00:00:00.009000 [INFO ] main - <CONFIG> start_cycle = 0
+2026/09/06 00:00:00.010000 [INFO ] main - <CONFIG> interval = 1
+2026/09/06 00:00:00.011000 [INFO ] main - <CONFIG> offset = 0
+2026/09/06 00:00:00.012000 [INFO ] main - <CONFIG> depends = []
+2026/09/06 00:00:00.013000 [INFO ] main - <CONFIG> expected_duration_ms = 10
+2026/09/06 00:00:00.100000 [DEBUG] process_running - <STAT> CYC:000000000000 START
+"#;
+    let result = parse_log_str(log_invalid_transport);
+    let err = result.expect_err("Expected invalid embedded server config to fail");
+    assert!(err.contains("[ServerConfig]"));
 }
