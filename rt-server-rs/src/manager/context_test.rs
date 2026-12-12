@@ -37,11 +37,7 @@ fn test_client_stats_default() {
 #[test]
 fn test_manager_context_new() {
     // Given
-    let server_config = ServerConfig {
-        port: 8080,
-        cycle_time_ms: 50,
-        ..Default::default()
-    };
+    let server_config = ServerConfig::default();
     let client_configs = vec![
         ClientConfig::new(0, 2).unwrap(),
         ClientConfig::builder(1, 2)
@@ -71,11 +67,7 @@ fn test_manager_context_new() {
 #[test]
 fn test_manager_context_set_state() {
     // Given
-    let server_config = ServerConfig {
-        port: 8080,
-        cycle_time_ms: 50,
-        ..Default::default()
-    };
+    let server_config = ServerConfig::default();
     let client_configs = vec![ClientConfig::new(0, 1).unwrap()];
     let scheduler_config = SchedulerConfig {
         server_config,
@@ -132,11 +124,7 @@ fn test_server_stats_calc_elapsed_times_normal() {
     // Given
     let configs = vec![ClientConfig::new(0, 1).unwrap()];
     let scheduler_config = SchedulerConfig {
-        server_config: ServerConfig {
-            port: 8080,
-            cycle_time_ms: 50,
-            ..Default::default()
-        },
+        server_config: ServerConfig::default(),
         client_configs: configs,
     };
     let rules = scheduler_config.get_client_rules();
@@ -163,11 +151,7 @@ fn test_server_stats_calc_elapsed_times_bypass_running() {
     // Given
     let configs = vec![ClientConfig::new(0, 1).unwrap()];
     let scheduler_config = SchedulerConfig {
-        server_config: ServerConfig {
-            port: 8080,
-            cycle_time_ms: 50,
-            ..Default::default()
-        },
+        server_config: ServerConfig::default(),
         client_configs: configs,
     };
     let rules = scheduler_config.get_client_rules();
@@ -194,11 +178,7 @@ fn test_server_stats_calc_elapsed_times_direct_exit() {
     // Given
     let configs = vec![ClientConfig::new(0, 1).unwrap()];
     let scheduler_config = SchedulerConfig {
-        server_config: ServerConfig {
-            port: 8080,
-            cycle_time_ms: 50,
-            ..Default::default()
-        },
+        server_config: ServerConfig::default(),
         client_configs: configs,
     };
     let rules = scheduler_config.get_client_rules();

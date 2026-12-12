@@ -36,11 +36,7 @@ fn create_context_scenarios() -> ManagerContext {
             .unwrap(), // Non-Floating (depends on 1, different offset)
         ClientConfig::builder(3, 2).offset(1).build().unwrap(), // Root (offset 1)
     ];
-    let server_config = ServerConfig {
-        port: 8080,
-        cycle_time_ms: 50,
-        ..Default::default()
-    };
+    let server_config = ServerConfig::default();
     let scheduler_config = SchedulerConfig {
         server_config,
         client_configs,
@@ -449,11 +445,7 @@ fn test_pipeline_interleave_start_cycle() {
             .build()
             .unwrap(),
     ];
-    let server_config = ServerConfig {
-        port: 8080,
-        cycle_time_ms: 50,
-        ..Default::default()
-    };
+    let server_config = ServerConfig::default();
     let scheduler_config = SchedulerConfig {
         server_config,
         client_configs,

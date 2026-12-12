@@ -32,6 +32,7 @@ const sampleConfigCreateMode: SchedulerConfigUI = {
   sessionId: 1,
   server_config: {
     ...DEFAULT_SERVER_CONFIG,
+    transport: { ...DEFAULT_SERVER_CONFIG.transport },
     stats_interval_cycle: 200
   },
   client_configs: [
@@ -70,6 +71,14 @@ let configWatcherScope: EffectScope | null = null;
 // =============================================================================
 
 /**
+ * Clone ServerConfig including nested transport settings to prevent shared references.
+ */
+const cloneServerConfig = (config: ServerConfig): ServerConfig => ({
+  ...config,
+  transport: { ...config.transport },
+});
+
+/**
  * Wrap raw SchedulerConfig into UI-friendly structure with unique IDs.
  */
 const wrapConfig = (raw: SchedulerConfig): SchedulerConfigUI => {
@@ -78,7 +87,7 @@ const wrapConfig = (raw: SchedulerConfig): SchedulerConfigUI => {
 
   return {
     sessionId,
-    server_config: { ...raw.server_config },
+    server_config: cloneServerConfig(raw.server_config),
     client_configs: raw.client_configs.map(c => ({
       configId: nextConfigId++,
       data: { ...c }
@@ -91,7 +100,7 @@ const wrapConfig = (raw: SchedulerConfig): SchedulerConfigUI => {
  */
 const unwrapConfig = (ui: SchedulerConfigUI): SchedulerConfig => {
   return {
-    server_config: { ...ui.server_config },
+    server_config: cloneServerConfig(ui.server_config),
     client_configs: ui.client_configs.map(c => ({ ...c.data }))
   };
 };
@@ -122,7 +131,7 @@ export function useConfig() {
 
   const newConfig = () => {
     const blankConfig: SchedulerConfig = {
-      server_config: { ...DEFAULT_SERVER_CONFIG },
+      server_config: cloneServerConfig(DEFAULT_SERVER_CONFIG),
       client_configs: [] // Start with an empty list
     };
 
@@ -234,7 +243,10 @@ export function useConfig() {
     const targetConfig = mode.value === 'Create' ? configCreateMode : configAnalyzeMode;
     targetConfig.server_config = {
       ...targetConfig.server_config,
-      ...updates
+      ...updates,
+      transport: updates.transport
+        ? { ...updates.transport }
+        : { ...targetConfig.server_config.transport },
     };
   };
 

@@ -2,9 +2,12 @@
 2026/09/06 00:01:25.272146 [INFO ] rt_server - - Config file: ./config.toml
 2026/09/06 00:01:25.272545 [INFO ] rt_server - ----------------------------------------
 2026/09/06 00:01:25.280435 [INFO ] rt_server - <CONFIG> [server_config]
-2026/09/06 00:01:25.280846 [INFO ] rt_server - <CONFIG> port = 7902
 2026/09/06 00:01:25.281125 [INFO ] rt_server - <CONFIG> cycle_time_ms = 50
 2026/09/06 00:01:25.281385 [INFO ] rt_server - <CONFIG> stats_interval_cycle = 200
+2026/09/06 00:01:25.281440 [INFO ] rt_server - <CONFIG> [server_config.transport]
+2026/09/06 00:01:25.281490 [INFO ] rt_server - <CONFIG> type = "udp"
+2026/09/06 00:01:25.281540 [INFO ] rt_server - <CONFIG> addr = "127.0.0.1"
+2026/09/06 00:01:25.281590 [INFO ] rt_server - <CONFIG> port = 7902
 2026/09/06 00:01:25.281640 [INFO ] rt_server - <CONFIG> 
 2026/09/06 00:01:25.281893 [INFO ] rt_server - <CONFIG> [[client_configs]]
 2026/09/06 00:01:25.282152 [INFO ] rt_server - <CONFIG> client_id = 10
@@ -33,7 +36,7 @@
 2026/09/06 00:01:25.284153 [INFO ] cycle - starting
 2026/09/06 00:01:25.284268 [DEBUG] clients - receive thread started
 2026/09/06 00:01:25.284490 [DEBUG] cycle - cycle thread started
-2026/09/06 00:01:25.284732 [INFO ] udp - on_start port=7902
+2026/09/06 00:01:25.284732 [INFO ] udp - on_start addr=127.0.0.1:7902
 2026/09/06 00:01:25.284809 [INFO ] interval - on_start cycle=50ms
 2026/09/06 00:01:25.811367 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:010 MID:1 JOIN
 2026/09/06 00:01:25.811858 [INFO ] context - <STAT> CYC:-00000000001 CID:010 [Conn] None -> Sync

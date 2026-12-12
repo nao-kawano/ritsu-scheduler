@@ -31,15 +31,11 @@ By default, the server reads `config.toml` from the current working directory, b
 
 ### Server Configuration (Section: `[server_config]`)
 
-#### Port (Key: `port`)
-
-- **Requirement**: Required | **Type**: Integer (`u16`) | **Range**: `1` – `65535`
-- Specifies the UDP port number for the scheduler communication.
-
 #### Base Cycle Time (Key: `cycle_time_ms`)
 
-- **Requirement**: Required | **Type**: Integer (`u32`) | **Unit**: milliseconds
+- **Requirement**: Required | **Type**: Integer (`u32`) | **Range**: `>= 1` | **Unit**: milliseconds
 - Specifies the base duration of each cycle in milliseconds (e.g., `50`).
+  - Must not be `0`.
   - The scheduler checks which clients should be run at each cycle.
 - **Note:** This is currently implemented using an interval-based trigger.
   - The underlying architecture is designed to support various cycle triggers for future extensibility.
@@ -74,6 +70,35 @@ By default, the server reads `config.toml` from the current working directory, b
 - Specifies the log level written to the log file.
   - If omitted, defaults to `"debug"`.
   - Recommended to keep at `"debug"` to ensure detailed `<STAT>` transition events are captured for visualization and post-mortem analysis.
+
+### Server Transport Configuration (Section: `[server_config.transport]`)
+
+Server communication settings are defined in the `[server_config.transport]` sub-table (placed after scalar keys under `[server_config]`) and tagged by `type` to support future transport extensions:
+
+```toml
+[server_config.transport]
+type = "udp"
+addr = "127.0.0.1"
+port = 7878
+```
+
+#### Transport Protocol (Key: `type`)
+
+- **Requirement**: Required | **Type**: String | **Allowed Values**: `"udp"`
+- Specifies the transport protocol for scheduler communication (currently `"udp"`; extensible for future transports).
+
+#### Bind Address (Key: `addr`)
+
+- **Requirement**: Required (for `type = "udp"`) | **Type**: String (IPv4 address)
+- Specifies the IPv4 bind address for the server socket (e.g., `"127.0.0.1"` for loopback-only access, `"0.0.0.0"` for all network interfaces in Docker or multi-host deployments).
+- Must be a valid IPv4 address (IPv6 addresses, hostnames, leading-zero octets, and empty strings are rejected).
+
+#### Port (Key: `port`)
+
+- **Requirement**: Required (for `type = "udp"`) | **Type**: Integer (`u16`) | **Range**: `1` – `65535`
+- Specifies the UDP port number for scheduler communication (e.g., `7878`).
+- Must not be `0`.
+- **Note:** Ports `1`–`1023` are accepted by validation, though binding them may require elevated privileges depending on the OS.
 
 ### Client Configuration (Section: `[[client_configs]]`)
 

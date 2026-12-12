@@ -256,18 +256,23 @@ struct CycleTrigger {
 
 #[tauri::command]
 pub fn simulate_plan(config: SchedulerConfig) -> Result<SimulationResult, String> {
+    // Validate server and client configurations before checking for an empty client list.
+    if let Err(err) = config.validate() {
+        if !err.server_errors.is_empty() {
+            let joined = err.server_errors.join(", ");
+            log::warn!("Static validation failed (server): {}", joined);
+            return Err(format!("Invalid server configuration: {}", joined));
+        }
+        log::warn!(
+            "Static validation failed: {} processes have errors",
+            err.client_errors.len()
+        );
+        return Ok(SimulationResult::error(err.client_errors));
+    }
+
     // If there are no processes, return empty results immediately.
     if config.client_configs.is_empty() {
         return Ok(SimulationResult::empty());
-    }
-
-    // Static validation: Check rules and collect errors.
-    if let Err(errs) = config.validate() {
-        log::warn!(
-            "Static validation failed: {} processes have errors",
-            errs.len()
-        );
-        return Ok(SimulationResult::error(errs));
     }
 
     log::info!("Starting plan simulation...");

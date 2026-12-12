@@ -45,6 +45,7 @@ import {
 const mockConfig: SchedulerConfig = {
   server_config: {
     ...DEFAULT_SERVER_CONFIG,
+    transport: { ...DEFAULT_SERVER_CONFIG.transport },
     stats_interval_cycle: 200
   },
   client_configs: [

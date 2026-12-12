@@ -25,7 +25,7 @@ use super::ClientTransport;
 
 use std::collections::HashMap;
 use std::io;
-use std::net::{SocketAddr, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::str;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -34,6 +34,7 @@ use std::time;
 /* -------------------------------------------------------------------------- */
 
 pub struct UdpTransport {
+    addr: Ipv4Addr,
     port: u16,
     /// Separate socket handles for receiving and sending to allow concurrent I/O without lock contention.
     /// Wrapped in Mutex for thread-safe initialization and shutdown.
@@ -46,8 +47,10 @@ impl UdpTransport {
     const TIMEOUT_MS: u64 = 100;
     const TIMEOUT: time::Duration = time::Duration::from_millis(UdpTransport::TIMEOUT_MS);
 
-    pub fn new(port: u16) -> Self {
+    /// Creates a new UDP transport bound to the specified IPv4 address and port.
+    pub fn new(addr: Ipv4Addr, port: u16) -> Self {
         UdpTransport {
+            addr,
             port,
             rx_socket: Mutex::new(None),
             tx_socket: Mutex::new(None),
@@ -55,8 +58,9 @@ impl UdpTransport {
         }
     }
 
-    fn create_socket(port: u16) -> Result<UdpSocket, io::Error> {
-        let socket = UdpSocket::bind(format!("127.0.0.1:{}", port))?;
+    /// Creates and configures a UDP socket bound to the given IPv4 endpoint.
+    fn create_socket(addr: Ipv4Addr, port: u16) -> Result<UdpSocket, io::Error> {
+        let socket = UdpSocket::bind((addr, port))?;
         socket.set_read_timeout(Some(UdpTransport::TIMEOUT))?;
         Ok(socket)
     }
@@ -64,12 +68,16 @@ impl UdpTransport {
 
 impl ClientTransport for UdpTransport {
     fn on_start(&self) -> Result<(), String> {
-        info!("on_start port={}", self.port);
+        info!("on_start addr={}:{}", self.addr, self.port);
         self.sessions.lock().unwrap().clear();
 
         // Create socket.
-        let s_rx = UdpTransport::create_socket(self.port)
-            .map_err(|e| format!("Failed to create socket: {}", e))?;
+        let s_rx = UdpTransport::create_socket(self.addr, self.port).map_err(|e| {
+            format!(
+                "Failed to bind UDP socket {}:{}: {}",
+                self.addr, self.port, e
+            )
+        })?;
         let s_tx = s_rx
             .try_clone()
             .map_err(|e| format!("Failed to clone socket: {}", e))?;

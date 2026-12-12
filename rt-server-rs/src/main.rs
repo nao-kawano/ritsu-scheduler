@@ -29,7 +29,7 @@ mod event;
 mod logging;
 mod manager;
 
-use clients::{ClientConnector, udp::UdpTransport};
+use clients::{ClientConnector, create_transport};
 use cycle::{CycleGenerator, interval::IntervalTrigger};
 use event::Event;
 use logging::LogConfig;
@@ -266,6 +266,7 @@ fn main() -> ExitCode {
 
     info!("# Starting Ritsu server v{}", env!("CARGO_PKG_VERSION"));
     info!("- Config file: {}", args.config);
+    info!("- Transport: {}", config.server_config.transport);
     info!("- Log level: {}", log_cfg.console_level_display());
     if let Some(ref dir) = log_cfg.file_dir {
         let log_path = dir.join(format!("{}.log", log_cfg.file_basename));
@@ -282,10 +283,17 @@ fn main() -> ExitCode {
     }
 
     // Validate configuration.
-    if let Err(errors) = config.validate() {
-        for (cid, errs) in errors {
-            for err in errs {
-                error!("[ClientConfig CID:{:03}] {}", cid, err);
+    if let Err(err) = config.validate() {
+        for msg in err.server_errors {
+            error!("[ServerConfig] {}", msg);
+        }
+        let mut cids: Vec<u16> = err.client_errors.keys().copied().collect();
+        cids.sort_unstable();
+        for cid in cids {
+            if let Some(errs) = err.client_errors.get(&cid) {
+                for msg in errs {
+                    error!("[ClientConfig CID:{:03}] {}", cid, msg);
+                }
             }
         }
         error!(
@@ -299,11 +307,7 @@ fn main() -> ExitCode {
     let rules = config.get_client_rules();
 
     // Collect and format expected client IDs before client_configs is moved.
-    let mut expected_cids: Vec<u16> = config
-        .client_configs
-        .iter()
-        .map(|c| c.client_id)
-        .collect();
+    let mut expected_cids: Vec<u16> = config.client_configs.iter().map(|c| c.client_id).collect();
     expected_cids.sort_unstable();
     let cids_str = expected_cids
         .iter()
@@ -325,7 +329,13 @@ fn main() -> ExitCode {
 
     // Setup client connector.
     let tx_client = tx.clone();
-    let transport = Box::new(UdpTransport::new(config.server_config.port));
+    let transport = match create_transport(&config.server_config.transport) {
+        Ok(t) => t,
+        Err(e) => {
+            error!("Failed to initialize transport: {}", e);
+            return ExitCode::FAILURE;
+        }
+    };
     let mut client_connector = ClientConnector::new(transport);
     if let Err(e) = client_connector.start(tx_client) {
         error!("Failed to start client connector: {}", e);

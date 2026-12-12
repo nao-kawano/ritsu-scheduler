@@ -20,7 +20,7 @@
 // -----------------------------------------------------------------------------
 // Imports
 
-import { ref, reactive, computed, watch } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useApp } from '../composables/useApp';
 import { useConfig } from '../composables/useConfig';
 import { useExecutionLog } from '../composables/useExecutionLog';
@@ -29,7 +29,7 @@ import { useExecutionLog } from '../composables/useExecutionLog';
 // Global State & Composables
 
 const { appVersion, mode } = useApp();
-const { activeConfig, currentConfigPathCreateMode, newConfig, loadConfig, saveConfig, openServerSettings } = useConfig();
+const { activeConfig, currentConfigPathCreateMode, newConfig, loadConfig, saveConfig, openServerSettings, updateServerConfig } = useConfig();
 const { currentLogPathAnalyzeMode, loadLog, isLogLoading } = useExecutionLog();
 
 // -----------------------------------------------------------------------------
@@ -69,12 +69,10 @@ const activeFileName = computed<string>(() => {
 });
 
 /**
- * Local drafting buffer for server configuration.
- * Using a separate buffer allows us to perform "Boundary Validation" before
- * updating the global Source of Truth (SSOT). This prevents invalid intermediate
- * states (like empty strings during typing) from triggering simulation errors.
+ * Local drafting buffer for cycle_time_ms to protect global SSOT during typing.
+ * Boundary validation ensures invalid intermediate states do not trigger simulation errors.
  */
-const localServerConfig = reactive({ ...activeConfig.value.server_config });
+const localCycleTimeMs = ref<number>(activeConfig.value.server_config.cycle_time_ms);
 
 const isConfirmingNew = ref(false);
 
@@ -103,28 +101,21 @@ const resetNewConfirm = () => {
 // Watchers & Reactive Triggers
 
 /**
- * Watch local changes and sync to global state ONLY if the values are valid.
- * This ensures the global state remains clean and can be trusted by compute logic.
+ * Watch local cycle time edits and sync to global state only when valid.
  */
-watch(localServerConfig, (newVal) => {
-  // 1. Port Validation (1024 - 65535)
-  if (typeof newVal.port === 'number' && newVal.port >= 1024 && newVal.port <= 65535) {
-    activeConfig.value.server_config.port = newVal.port;
+watch(localCycleTimeMs, (newVal) => {
+  if (typeof newVal === 'number' && Number.isInteger(newVal) && newVal >= 1) {
+    updateServerConfig({ cycle_time_ms: newVal });
   }
-  // 2. Cycle Validation (>= 1ms)
-  if (typeof newVal.cycle_time_ms === 'number' && newVal.cycle_time_ms >= 1) {
-    activeConfig.value.server_config.cycle_time_ms = newVal.cycle_time_ms;
-  }
-}, { deep: true });
+});
 
 /**
- * Watch global state changes (e.g., from Load Config or New Config)
+ * Watch global cycle time changes (e.g., from Load Config or New Config)
  * and sync them back to the local buffer.
  */
-watch(() => activeConfig.value.server_config, (newVal) => {
-  // Object.assign provides a clean way to update all reactive properties at once.
-  Object.assign(localServerConfig, newVal);
-}, { deep: true });
+watch(() => activeConfig.value.server_config.cycle_time_ms, (newVal) => {
+  localCycleTimeMs.value = newVal;
+});
 
 // -----------------------------------------------------------------------------
 // Lifecycle Hooks & Observers
@@ -150,11 +141,8 @@ watch(() => activeConfig.value.server_config, (newVal) => {
         <div class="brand-divider" />
         <div class="active-file-indicator">
           <span class="indicator-label">Active File:</span>
-          <span
-            class="indicator-value"
-            :class="{ 'none-value': !activeFileName }"
-            :title="activeFilePath || 'No active file'"
-          >
+          <span class="indicator-value" :class="{ 'none-value': !activeFileName }"
+            :title="activeFilePath || 'No active file'">
             {{ activeFileName || '(None)' }}
           </span>
         </div>
@@ -168,14 +156,8 @@ watch(() => activeConfig.value.server_config, (newVal) => {
     <div class="bottom-row">
       <div class="server-info-inputs">
         <div class="rt-input-group">
-          <label class="rt-input-label">Port</label>
-          <input type="number" v-model.number="localServerConfig.port" min="1024" max="65535" required
-            class="rt-input server-input" />
-        </div>
-        <div class="rt-input-group">
           <label class="rt-input-label">Cycle(ms)</label>
-          <input type="number" v-model.number="localServerConfig.cycle_time_ms" min="1" required
-            class="rt-input server-input" />
+          <input type="number" v-model.number="localCycleTimeMs" min="1" required class="rt-input server-input" />
         </div>
         <div class="rt-input-group">
           <label class="rt-input-label">Server</label>

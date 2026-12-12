@@ -99,8 +99,11 @@ fn test_client_config_builder() {
 fn create_config(client_configs: Vec<ClientConfig>) -> SchedulerConfig {
     SchedulerConfig {
         server_config: ServerConfig {
-            port: 8080,
             cycle_time_ms: 100,
+            transport: TransportConfig::Udp {
+                addr: "127.0.0.1".to_string(),
+                port: 8080,
+            },
             ..Default::default()
         },
         client_configs,
@@ -158,7 +161,9 @@ fn test_get_client_rules_invalid_all_errors() {
 
     let result = scheduler_config.validate();
     assert!(result.is_err());
-    let errors = result.err().unwrap();
+    let err = result.err().unwrap();
+    assert!(err.server_errors.is_empty());
+    let errors = err.client_errors;
 
     // Check if all expected errors are collected for specific CIDs.
     assert_eq!(errors.len(), 3);
@@ -194,7 +199,9 @@ fn test_get_client_rules_duplicate_cid() {
 
     let result = scheduler_config.validate();
     assert!(result.is_err());
-    let errors = result.err().unwrap();
+    let err = result.err().unwrap();
+    assert!(err.server_errors.is_empty());
+    let errors = err.client_errors;
 
     assert_eq!(errors.len(), 1);
     assert!(
@@ -229,7 +236,8 @@ fn test_circular_mutual_dependency() {
     let errors = scheduler_config
         .validate()
         .err()
-        .expect("Should find errors");
+        .expect("Should find errors")
+        .client_errors;
 
     // Healthy processes must NOT have errors
     assert!(!errors.contains_key(&100));
@@ -280,7 +288,8 @@ fn test_circular_whole_loop() {
     let errors = scheduler_config
         .validate()
         .err()
-        .expect("Should find errors");
+        .expect("Should find errors")
+        .client_errors;
 
     // Healthy processes must NOT have errors
     assert!(!errors.contains_key(&100));
@@ -334,7 +343,8 @@ fn test_circular_mid_path_loop() {
     let errors = scheduler_config
         .validate()
         .err()
-        .expect("Should find errors");
+        .expect("Should find errors")
+        .client_errors;
 
     // Healthy processes must NOT have errors
     assert!(!errors.contains_key(&100));
@@ -362,53 +372,72 @@ fn test_circular_mid_path_loop() {
 #[test]
 fn test_server_config_logging_defaults() {
     let toml_str = r#"
-        port = 8080
         cycle_time_ms = 50
+
+        [transport]
+        type = "udp"
+        addr = "127.0.0.1"
+        port = 7878
     "#;
     let config: ServerConfig = toml::from_str(toml_str).unwrap();
-    assert_eq!(config.port, 8080);
     assert_eq!(config.cycle_time_ms, 50);
     assert_eq!(config.stats_interval_cycle, 0);
     assert_eq!(config.log_level, "info");
     assert_eq!(config.log_file_dir, "");
     assert_eq!(config.log_file_level, "debug");
+    assert_eq!(
+        config.transport,
+        TransportConfig::Udp {
+            addr: "127.0.0.1".to_string(),
+            port: 7878,
+        }
+    );
 }
 
 #[test]
 fn test_server_config_default_trait() {
     let config = ServerConfig::default();
-    assert_eq!(config.port, 7878);
     assert_eq!(config.cycle_time_ms, 50);
     assert_eq!(config.stats_interval_cycle, 0);
     assert_eq!(config.log_level, "info");
     assert_eq!(config.log_file_dir, "");
     assert_eq!(config.log_file_level, "debug");
+    assert_eq!(
+        config.transport,
+        TransportConfig::Udp {
+            addr: "127.0.0.1".to_string(),
+            port: 7878,
+        }
+    );
 }
 
 #[test]
 fn test_server_config_logging_custom_values() {
     let toml_str = r#"
-        port = 7878
         cycle_time_ms = 100
         stats_interval_cycle = 200
         log_level = "debug"
         log_file_dir = "./custom_logs"
         log_file_level = "trace"
+
+        [transport]
+        type = "udp"
+        addr = "0.0.0.0"
+        port = 9000
     "#;
     let config: ServerConfig = toml::from_str(toml_str).unwrap();
-    assert_eq!(config.port, 7878);
     assert_eq!(config.cycle_time_ms, 100);
     assert_eq!(config.stats_interval_cycle, 200);
     assert_eq!(config.log_level, "debug");
     assert_eq!(config.log_file_dir, "./custom_logs");
     assert_eq!(config.log_file_level, "trace");
-
-    // Verify round-trip serialization and deserialization.
-    let serialized = toml::to_string(&config).unwrap();
-    let deserialized: ServerConfig = toml::from_str(&serialized).unwrap();
-    assert_eq!(deserialized.log_level, "debug");
-    assert_eq!(deserialized.log_file_dir, "./custom_logs");
-    assert_eq!(deserialized.log_file_level, "trace");
+    assert_eq!(
+        config.transport,
+        TransportConfig::Udp {
+            addr: "0.0.0.0".to_string(),
+            port: 9000,
+        }
+    );
 }
 
 #[test]
@@ -424,7 +453,9 @@ fn test_validate_dependent_start_cycle_mismatch() {
 
     let result = scheduler_config.validate();
     assert!(result.is_err());
-    let errors = result.err().unwrap();
+    let err = result.err().unwrap();
+    assert!(err.server_errors.is_empty());
+    let errors = err.client_errors;
     assert_eq!(errors.len(), 1);
     let cid2_errors = errors.get(&2).unwrap();
     assert!(
@@ -464,4 +495,269 @@ fn test_client_config_toml_requires_start_cycle() {
     "#;
     let result: Result<ClientConfig, _> = toml::from_str(overflow_start_cycle_toml);
     assert!(result.is_err());
+}
+
+#[test]
+fn test_transport_config_default_and_display() {
+    let transport = TransportConfig::default();
+    assert_eq!(
+        transport,
+        TransportConfig::Udp {
+            addr: "127.0.0.1".to_string(),
+            port: 7878,
+        }
+    );
+    assert_eq!(transport.to_string(), "udp (127.0.0.1:7878)");
+
+    let custom = TransportConfig::Udp {
+        addr: "0.0.0.0".to_string(),
+        port: 9001,
+    };
+    assert_eq!(custom.to_string(), "udp (0.0.0.0:9001)");
+}
+
+#[test]
+fn test_scheduler_config_toml_roundtrip() {
+    let scheduler_config = SchedulerConfig {
+        server_config: ServerConfig {
+            cycle_time_ms: 25,
+            stats_interval_cycle: 100,
+            log_level: "debug".to_string(),
+            log_file_dir: "./logs".to_string(),
+            log_file_level: "info".to_string(),
+            transport: TransportConfig::Udp {
+                addr: "0.0.0.0".to_string(),
+                port: 8888,
+            },
+        },
+        client_configs: vec![
+            ClientConfig::builder(1, 2)
+                .display_name("Lead")
+                .expected_duration_ms(10)
+                .build()
+                .unwrap(),
+            ClientConfig::builder(2, 2)
+                .depends(vec![1])
+                .build()
+                .unwrap(),
+        ],
+    };
+
+    let serialized = toml::to_string(&scheduler_config).unwrap();
+    assert!(serialized.contains("[server_config.transport]"));
+
+    let deserialized: SchedulerConfig = toml::from_str(&serialized).unwrap();
+    assert!(deserialized.validate().is_ok());
+    assert_eq!(deserialized.server_config.cycle_time_ms, 25);
+    assert_eq!(deserialized.server_config.stats_interval_cycle, 100);
+    assert_eq!(deserialized.server_config.log_level, "debug");
+    assert_eq!(deserialized.server_config.log_file_dir, "./logs");
+    assert_eq!(deserialized.server_config.log_file_level, "info");
+    assert_eq!(
+        deserialized.server_config.transport,
+        TransportConfig::Udp {
+            addr: "0.0.0.0".to_string(),
+            port: 8888,
+        }
+    );
+    assert_eq!(deserialized.client_configs.len(), 2);
+    assert_eq!(deserialized.client_configs[0].display_name, "Lead");
+    assert_eq!(deserialized.client_configs[1].depends, vec![1]);
+}
+
+#[test]
+fn test_transport_config_validation_ipv4_and_ports() {
+    // Valid IPv4 addresses and boundary ports.
+    for (addr, port) in [
+        ("127.0.0.1", 1u16),
+        ("0.0.0.0", 1023u16),
+        ("192.168.1.10", 65535u16),
+    ] {
+        let transport = TransportConfig::Udp {
+            addr: addr.to_string(),
+            port,
+        };
+        assert!(
+            transport.validate().is_ok(),
+            "Expected valid transport {}:{}",
+            addr,
+            port
+        );
+    }
+
+    // Invalid IPv4 addresses.
+    for invalid_addr in ["::1", "localhost", "", "256.0.0.1", " 127.0.0.1"] {
+        let transport = TransportConfig::Udp {
+            addr: invalid_addr.to_string(),
+            port: 7878,
+        };
+        let errs = transport.validate().unwrap_err();
+        assert_eq!(errs.len(), 1);
+        assert!(errs[0].contains("Invalid IPv4 address"));
+    }
+
+    // Invalid port 0.
+    let zero_port = TransportConfig::Udp {
+        addr: "127.0.0.1".to_string(),
+        port: 0,
+    };
+    let errs = zero_port.validate().unwrap_err();
+    assert_eq!(errs.len(), 1);
+    assert!(errs[0].contains("Port must be between 1 and 65535"));
+}
+
+#[test]
+fn test_server_config_toml_requires_transport_fields() {
+    let invalid_tomls = [
+        // Missing [transport] table.
+        r#"
+            cycle_time_ms = 50
+        "#,
+        // Legacy top-level port without [transport].
+        r#"
+            port = 7878
+            cycle_time_ms = 50
+        "#,
+        // Missing transport type.
+        r#"
+            cycle_time_ms = 50
+            [transport]
+            addr = "127.0.0.1"
+            port = 7878
+        "#,
+        // Missing addr.
+        r#"
+            cycle_time_ms = 50
+            [transport]
+            type = "udp"
+            port = 7878
+        "#,
+        // Missing port.
+        r#"
+            cycle_time_ms = 50
+            [transport]
+            type = "udp"
+            addr = "127.0.0.1"
+        "#,
+        // Unknown transport type.
+        r#"
+            cycle_time_ms = 50
+            [transport]
+            type = "tcp"
+            addr = "127.0.0.1"
+            port = 7878
+        "#,
+    ];
+
+    for raw in invalid_tomls {
+        let parsed: Result<ServerConfig, _> = toml::from_str(raw);
+        assert!(parsed.is_err(), "Expected parse failure for:\n{}", raw);
+    }
+}
+
+#[test]
+fn test_server_config_validation() {
+    // Default configuration is valid.
+    assert!(ServerConfig::default().validate().is_ok());
+
+    // Zero cycle_time_ms is rejected.
+    let zero_cycle = ServerConfig {
+        cycle_time_ms: 0,
+        ..Default::default()
+    };
+    let err = zero_cycle.validate().unwrap_err();
+    assert_eq!(err.errors.len(), 1);
+    assert!(err.errors[0].contains("cycle_time_ms"));
+
+    // Combined cycle_time_ms, IPv4, and port errors are all collected.
+    let combined = ServerConfig {
+        cycle_time_ms: 0,
+        transport: TransportConfig::Udp {
+            addr: "localhost".to_string(),
+            port: 0,
+        },
+        ..Default::default()
+    };
+    let err = combined.validate().unwrap_err();
+    assert_eq!(err.errors.len(), 3);
+    assert!(err.errors[0].contains("cycle_time_ms"));
+    assert!(err.errors[1].contains("Invalid IPv4 address"));
+    assert!(err.errors[2].contains("Port must be between 1 and 65535"));
+    assert_eq!(
+        err.to_string(),
+        format!("[ServerConfig] {}", err.errors.join(", "))
+    );
+}
+
+#[test]
+fn test_scheduler_config_validation_server_and_combined_errors() {
+    // Server-only error.
+    let server_only = SchedulerConfig {
+        server_config: ServerConfig {
+            cycle_time_ms: 0,
+            ..Default::default()
+        },
+        client_configs: vec![ClientConfig::new(1, 2).unwrap()],
+    };
+    let err = server_only.validate().unwrap_err();
+    assert_eq!(err.server_errors.len(), 1);
+    assert!(err.client_errors.is_empty());
+    assert!(err.to_string().starts_with("[ServerConfig] "));
+    assert!(!err.to_string().contains("[ClientConfig"));
+
+    // Client-only error.
+    let client_only = create_config(vec![ClientConfig {
+        client_id: 1,
+        start_cycle: 0,
+        interval: 0,
+        offset: 0,
+        depends: Vec::new(),
+        display_name: String::new(),
+        expected_duration_ms: 0,
+    }]);
+    let err = client_only.validate().unwrap_err();
+    assert!(err.server_errors.is_empty());
+    assert_eq!(err.client_errors.len(), 1);
+    assert!(err.to_string().starts_with("[ClientConfig CID:001] "));
+
+    // Combined server and multiple client errors format deterministically in ascending CID order.
+    let combined = SchedulerConfig {
+        server_config: ServerConfig {
+            cycle_time_ms: 0,
+            transport: TransportConfig::Udp {
+                addr: "::1".to_string(),
+                port: 0,
+            },
+            ..Default::default()
+        },
+        client_configs: vec![
+            ClientConfig {
+                client_id: 20,
+                start_cycle: 0,
+                interval: 0,
+                offset: 0,
+                depends: Vec::new(),
+                display_name: String::new(),
+                expected_duration_ms: 0,
+            },
+            ClientConfig {
+                client_id: 5,
+                start_cycle: 0,
+                interval: 2,
+                offset: 2,
+                depends: Vec::new(),
+                display_name: String::new(),
+                expected_duration_ms: 0,
+            },
+        ],
+    };
+    let err = combined.validate().unwrap_err();
+    assert_eq!(err.server_errors.len(), 3);
+    assert_eq!(err.client_errors.len(), 2);
+
+    let display = err.to_string();
+    let server_pos = display.find("[ServerConfig]").unwrap();
+    let cid5_pos = display.find("[ClientConfig CID:005]").unwrap();
+    let cid20_pos = display.find("[ClientConfig CID:020]").unwrap();
+    assert!(server_pos < cid5_pos && cid5_pos < cid20_pos);
 }

@@ -3,8 +3,6 @@
 # ==============================================================================
 
 [server_config]
-# UDP port bound by rt-server for Control Plane signaling
-port = 7878
 # Deterministic pipeline period in milliseconds (100 ms = 10 Hz)
 cycle_time_ms = 100
 # Interval (in cycles) for printing periodic scheduling statistics
@@ -15,6 +13,14 @@ log_level = "info"
 log_file_dir = "./logs"
 # File log level filter (keep "debug" to record full Gantt chart traces)
 log_file_level = "debug"
+
+[server_config.transport]
+# Transport protocol used by rt-server for Control Plane signaling
+type = "udp"
+# Bind IPv4 address (loopback for local demo; use "0.0.0.0" for external access)
+addr = "127.0.0.1"
+# UDP port bound by rt-server (1-65535)
+port = 7878
 
 # 1. Sensor acquisition (Rust publisher -> Pipeline/CameraFrame)
 # Publishes 640x480 grayscale frames (307,232 bytes) via iceoryx2 zero-copy IPC.
