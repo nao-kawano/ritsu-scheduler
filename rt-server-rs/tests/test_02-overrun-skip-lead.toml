@@ -1,7 +1,11 @@
 [server_config]
-port = 7902
 cycle_time_ms = 50
 stats_interval_cycle = 200
+
+[server_config.transport]
+type = "udp"
+addr = "127.0.0.1"
+port = 7902
 
 [[client_configs]]
 client_id = 10

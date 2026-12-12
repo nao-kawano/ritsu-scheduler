@@ -1,7 +1,11 @@
 [server_config]
-port = 7904
 cycle_time_ms = 50
 stats_interval_cycle = 200
+
+[server_config.transport]
+type = "udp"
+addr = "127.0.0.1"
+port = 7904
 
 # Chain 1: Normal start (start_cycle = 0)
 [[client_configs]]

@@ -7,7 +7,6 @@
 
 # [server_config] - Global server settings
 # ------------------------------------------------------------------------------
-# port:                 (u16) UDP port to listen for client connections.
 # cycle_time_ms:        (u32) Duration of one base scheduling cycle in milliseconds.
 # stats_interval_cycle: (u32, optional) Interval in cycles to log performance stats.
 #                       Set to 0 or omit to disable.
@@ -19,12 +18,22 @@
 #                       Defaults to "debug".
 # ------------------------------------------------------------------------------
 [server_config]
-port = 7878                # Standard port for Ritsu communication
 cycle_time_ms = 50         # High-frequency control loop (20Hz)
 stats_interval_cycle = 200 # Performance summary every 10 seconds (200 * 50ms)
 log_level = "info"         # Standard operational events to console
 log_file_dir = "./logs"    # Enable rotating async file logging
 log_file_level = "debug"   # Capture detailed transition metrics to file
+
+# [server_config.transport] - Server communication transport settings
+# ------------------------------------------------------------------------------
+# type:                 (string) Transport protocol ("udp").
+# addr:                 (string) Bind IPv4 address (e.g. "127.0.0.1", "0.0.0.0").
+# port:                 (u16) UDP port to listen for client connections (1-65535).
+# ------------------------------------------------------------------------------
+[server_config.transport]
+type = "udp"               # Transport protocol
+addr = "127.0.0.1"         # Bind IPv4 address (use "0.0.0.0" for external access)
+port = 7878                # Standard port for Ritsu communication (1-65535)
 
 
 # [[client_configs]] - Individual client settings

@@ -30,11 +30,7 @@ fn create_context() -> ManagerContext {
             .build()
             .unwrap(),
     ];
-    let server_config = ServerConfig {
-        port: 8080,
-        cycle_time_ms: 50,
-        ..Default::default()
-    };
+    let server_config = ServerConfig::default();
     let scheduler_config = SchedulerConfig {
         server_config,
         client_configs,

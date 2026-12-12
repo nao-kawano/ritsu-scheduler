@@ -19,12 +19,14 @@
 #[allow(unused_imports)]
 use log::{debug, error, info, trace, warn};
 
+use rt_config::TransportConfig;
 use rt_message::Message;
 
 pub mod udp;
 
 use crate::event::Event;
 
+use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -43,6 +45,18 @@ pub trait ClientTransport: Send + Sync {
     fn receive(&self, stop_flag: &Arc<AtomicBool>) -> Result<Option<Message>, String>;
     /// Sends multiple messages.
     fn send_all(&self, msgs: Vec<Message>) -> Result<(), String>;
+}
+
+/// Creates a concrete ClientTransport instance from the given transport configuration.
+pub fn create_transport(config: &TransportConfig) -> Result<Box<dyn ClientTransport>, String> {
+    match config {
+        TransportConfig::Udp { addr, port } => {
+            let ipv4: Ipv4Addr = addr
+                .parse()
+                .map_err(|e| format!("Invalid IPv4 address '{}': {}", addr, e))?;
+            Ok(Box::new(udp::UdpTransport::new(ipv4, *port)))
+        }
+    }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -325,5 +339,46 @@ mod tests {
         connector.stop();
         assert!(connector.thread_handle.is_none());
         assert_eq!(on_shutdown_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn test_create_transport_udp_valid() {
+        for (addr, port) in [("127.0.0.1", 7878), ("0.0.0.0", 9000)] {
+            let cfg = TransportConfig::Udp {
+                addr: addr.to_string(),
+                port,
+            };
+            assert!(create_transport(&cfg).is_ok());
+        }
+    }
+
+    #[test]
+    fn test_create_transport_udp_invalid_ipv4() {
+        for invalid_addr in ["localhost", "::1"] {
+            let cfg = TransportConfig::Udp {
+                addr: invalid_addr.to_string(),
+                port: 7878,
+            };
+            let result = create_transport(&cfg);
+            assert!(result.is_err());
+            if let Err(err) = result {
+                assert!(err.contains("Invalid IPv4 address"));
+            }
+        }
+    }
+
+    #[test]
+    fn test_udp_transport_bind_success_and_conflict() {
+        // Ephemeral bind succeeds and cleans up on shutdown.
+        let transport = udp::UdpTransport::new(Ipv4Addr::LOCALHOST, 0);
+        assert!(transport.on_start().is_ok());
+        transport.on_shutdown();
+
+        // Pre-bind a socket so the same endpoint fails with a bind error.
+        let occupied = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let occupied_port = occupied.local_addr().unwrap().port();
+        let conflict_transport = udp::UdpTransport::new(Ipv4Addr::LOCALHOST, occupied_port);
+        let err = conflict_transport.on_start().unwrap_err();
+        assert!(err.contains("Failed to bind UDP socket"));
     }
 }
