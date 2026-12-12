@@ -41,7 +41,7 @@ Ensure the following toolchains are installed on your system before running the 
 
 ```mermaid
 flowchart LR
-    subgraph ControlPlane ["Control Plane: Ritsu (UDP Port 7878)"]
+    subgraph ControlPlane ["Control Plane: Ritsu (UDP 127.0.0.1:7878)"]
         direction TB
         Server["rt-server<br/>(200 ms / 5 Hz Scheduler)"]
     end
@@ -74,16 +74,18 @@ flowchart LR
 
 Scheduler parameters are defined in [`config.toml`](config.toml).
 
-#### Server Configuration (`[server_config]`)
+#### Server Configuration (`[server_config]` / `[server_config.transport]`)
 
 | Concept | TOML Key | Value | Purpose |
 | :--- | :--- | :---: | :--- |
-| Server UDP Port | `port` | `7878` | Control Plane UDP signaling port |
 | Cycle Period | `cycle_time_ms` | `200` | Fixed 200 ms (5 Hz) scheduling boundary |
 | Stats Interval | `stats_interval_cycle` | `10` | Console summary frequency (every 10 cycles) |
 | Console Log Level | `log_level` | `"info"` | Console output verbosity |
 | Log Directory | `log_file_dir` | `"./logs"` | Output directory for `rt-server.log` |
 | File Log Level | `log_file_level` | `"debug"` | Detailed trace level required by `rt-vis` |
+| Transport Type | `transport.type` | `"udp"` | Control Plane transport protocol |
+| Bind Address | `transport.addr` | `"127.0.0.1"` | Bind IPv4 address for Control Plane |
+| Server UDP Port | `transport.port` | `7878` | Control Plane UDP signaling port |
 
 #### Client Nodes (`[[client_configs]]`)
 
@@ -140,7 +142,7 @@ cd demo/robot-pipeline
 ### Execution Lifecycle
 
 1. **Automatic Build**: Builds `rt-server` (release), builds the C mock nodes (`sensor_node`, `odometry_node`, `motor_node`) via CMake (`--clean-first`), and builds `planner_node` via `demo/robot-pipeline/Cargo.toml` (release).
-2. **Dedicated Window Launch**: Launches `rt-server` (bound to UDP port `7878`) and all five client nodes in separate, titled console windows.
+2. **Dedicated Window Launch**: Launches `rt-server` (bound to UDP `127.0.0.1:7878`) and all five client nodes in separate, titled console windows.
 3. **Synchronized Execution**: Clients exchange `READY` / `START` / `DONE` protocol messages with `rt-server`, running deterministically at 5 Hz across `Cyc 00`–`Cyc 24`.
 4. **Coordinated Shutdown & Pause**: After completing `Cyc 24`, `motor_node` triggers `client.exit()` (`ClientExit`), cleanly exiting all client loops. Each client window displays `[Process completed] Press Enter key to close...` so you can inspect the console outputs at your own pace.
 

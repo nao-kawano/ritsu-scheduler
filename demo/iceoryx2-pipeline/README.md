@@ -40,7 +40,7 @@ Ensure the following toolchains are installed on your system before running the 
 
 ```mermaid
 flowchart LR
-    subgraph ControlPlane ["Control Plane: Ritsu (UDP Port 7878)"]
+    subgraph ControlPlane ["Control Plane: Ritsu (UDP 127.0.0.1:7878)"]
         direction TB
         Server["rt-server<br/>(100 ms / 10 Hz Scheduler)"]
     end
@@ -84,16 +84,18 @@ Shared QoS settings:
 
 Scheduler parameters are defined in [`config.toml`](config.toml).
 
-#### Server Configuration (`[server_config]`)
+#### Server Configuration (`[server_config]` / `[server_config.transport]`)
 
 | Concept | TOML Key | Value | Purpose |
 | :--- | :--- | :---: | :--- |
-| Server UDP Port | `port` | `7878` | Control Plane UDP signaling port |
 | Cycle Period | `cycle_time_ms` | `100` | Fixed 100 ms (10 Hz) scheduling boundary |
 | Stats Interval | `stats_interval_cycle` | `10` | Console summary frequency (every 10 cycles) |
 | Console Log Level | `log_level` | `"info"` | Console output verbosity |
 | Log Directory | `log_file_dir` | `"./logs"` | Output directory for `rt-server.log` |
 | File Log Level | `log_file_level` | `"debug"` | Detailed trace level required by `rt-vis` |
+| Transport Type | `transport.type` | `"udp"` | Control Plane transport protocol |
+| Bind Address | `transport.addr` | `"127.0.0.1"` | Bind IPv4 address for Control Plane |
+| Server UDP Port | `transport.port` | `7878` | Control Plane UDP signaling port |
 
 #### Client Nodes (`[[client_configs]]`)
 
