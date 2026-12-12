@@ -228,6 +228,7 @@ onMounted(() => {
   display: grid;
   grid-template-columns: 100px 1fr;
   align-items: center;
+  align-content: start;
   gap: 16px;
 }
 

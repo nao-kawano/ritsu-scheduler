@@ -32,7 +32,7 @@ import ClientList from "./components/ClientList.vue";
 import MetricsLabels from "./components/MetricsLabels.vue";
 import ZoomControl from "./components/ZoomControl.vue";
 import GlobalError from "./components/GlobalError.vue";
-import ServerAdvancedPopup from "./components/ServerAdvancedPopup.vue";
+import ServerSettingsPopup from "./components/ServerSettingsPopup.vue";
 import ClientEditPopup from "./components/ClientEditPopup.vue";
 import StatsPanel from "./components/stats/StatsPanel.vue";
 
@@ -46,7 +46,7 @@ import MetricsChartAnalyze from "./components/MetricsChartAnalyze.vue";
 // Global State & Composables
 
 const { mode } = useApp();
-const { isOpenServerAdvanced, selectedClientWrap } = useConfig();
+const { isOpenServerSettings, selectedClientWrap } = useConfig();
 const { simulationError } = useSimulation();
 const { isOpen: isStatsOpen } = useStatsPanel();
 
@@ -177,7 +177,7 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e)
     </div>
 
     <!-- Edit Popups (Conditional) -->
-    <ServerAdvancedPopup v-if="isOpenServerAdvanced" />
+    <ServerSettingsPopup v-if="isOpenServerSettings" />
     <ClientEditPopup v-if="selectedClientWrap" />
   </div>
 </template>
@@ -698,10 +698,12 @@ body.is-dragging-resize * {
 /* --- Modal Dialogs --- */
 
 .popup-dialog {
+  max-height: calc(100vh - 48px);
   padding: 0;
-  background: transparent;
+  overflow: hidden;
   border: none;
   border-radius: var(--rt-radius-l);
+  background: transparent;
   box-shadow: var(--rt-bshadow-pop);
 }
 
@@ -710,26 +712,67 @@ body.is-dragging-resize * {
 }
 
 .dialog-content {
-  box-sizing: border-box;
-  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 48px);
+  overflow: hidden;
+  border-radius: var(--rt-radius-l);
   background: var(--rt-color-surface);
   color: var(--rt-color-text);
-  border-radius: var(--rt-radius-l);
 }
 
 .dialog-content h3 {
-  margin-top: 0;
-  margin-bottom: 24px;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 32px 32px 18px;
   font-size: var(--rt-font-l);
   color: var(--rt-color-primary);
 }
 
+.dialog-content > form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dialog-body {
+  flex: 1;
+  min-height: 0;
+  padding: 6px 32px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: none;
+}
+
+.dialog-section-header {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding-bottom: 6px;
+  border-bottom: var(--rt-border-main);
+  font-size: var(--rt-font-s);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rt-color-text-dim);
+}
+
+.dialog-section-header:first-child {
+  margin-top: 0;
+}
+
 .dialog-actions {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: flex-end;
   gap: 16px;
-  margin-top: 32px;
+  margin-top: 0;
+  padding: 26px 32px 32px;
 }
 
 /* --- Floating Tooltips --- */

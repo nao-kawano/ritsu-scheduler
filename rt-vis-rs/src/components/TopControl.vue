@@ -29,7 +29,7 @@ import { useExecutionLog } from '../composables/useExecutionLog';
 // Global State & Composables
 
 const { appVersion, mode } = useApp();
-const { activeConfig, currentConfigPathCreateMode, newConfig, loadConfig, saveConfig, openServerAdvanced } = useConfig();
+const { activeConfig, currentConfigPathCreateMode, newConfig, loadConfig, saveConfig, openServerSettings } = useConfig();
 const { currentLogPathAnalyzeMode, loadLog, isLogLoading } = useExecutionLog();
 
 // -----------------------------------------------------------------------------
@@ -178,9 +178,9 @@ watch(() => activeConfig.value.server_config, (newVal) => {
             class="rt-input server-input" />
         </div>
         <div class="rt-input-group">
-          <label class="rt-input-label">Advanced</label>
+          <label class="rt-input-label">Server</label>
           <button type="button" class="rt-btn rt-btn-secondary server-btn"
-            @click="openServerAdvanced">Settings...</button>
+            @click="openServerSettings">Settings...</button>
         </div>
       </div>
       <div class="actions">

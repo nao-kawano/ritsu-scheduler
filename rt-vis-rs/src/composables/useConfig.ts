@@ -58,7 +58,7 @@ const currentConfigPathCreateMode = ref<string>('');
 const currentConfigPathAnalyzeMode = ref<string>('');
 
 // Server State
-const isOpenServerAdvanced = ref<boolean>(false);
+const isOpenServerSettings = ref<boolean>(false);
 
 // Client State
 const selectedClientWrap = ref<ClientConfigUI | null>(null);
@@ -138,7 +138,7 @@ export function useConfig() {
     targetConfig.server_config = wrapped.server_config;
     targetConfig.client_configs = wrapped.client_configs;
 
-    closeServerAdvanced();
+    closeServerSettings();
     closeClientEdit();
     console.log("New config initialized.");
   };
@@ -154,7 +154,7 @@ export function useConfig() {
         return; // User cancelled
       }
 
-      closeServerAdvanced();
+      closeServerSettings();
       closeClientEdit();
 
       const loaded = await invoke<SchedulerConfig>("load_config", { path: selectedPath as string });
@@ -222,12 +222,12 @@ export function useConfig() {
     configAnalyzeMode.client_configs = wrapped.client_configs;
   };
 
-  const openServerAdvanced = () => {
-    isOpenServerAdvanced.value = true;
+  const openServerSettings = () => {
+    isOpenServerSettings.value = true;
   };
 
-  const closeServerAdvanced = () => {
-    isOpenServerAdvanced.value = false;
+  const closeServerSettings = () => {
+    isOpenServerSettings.value = false;
   };
 
   const updateServerConfig = (updates: Partial<ServerConfig>) => {
@@ -320,7 +320,7 @@ export function useConfig() {
     configWatcherScope = effectScope(true);
     configWatcherScope.run(() => {
       watch(mode, () => {
-        closeServerAdvanced();
+        closeServerSettings();
         closeClientEdit();
       });
     });
@@ -339,15 +339,15 @@ export function useConfig() {
     configCreateMode,
     configAnalyzeMode,
     currentConfigPathCreateMode,
-    isOpenServerAdvanced,
+    isOpenServerSettings,
     selectedClientWrap,
     newConfig,
     loadConfig,
     saveConfig,
     restoreConfigFromLog,
     unwrapConfig,
-    openServerAdvanced,
-    closeServerAdvanced,
+    openServerSettings,
+    closeServerSettings,
     updateServerConfig,
     openClientEdit,
     closeClientEdit,

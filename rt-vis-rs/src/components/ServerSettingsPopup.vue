@@ -28,7 +28,7 @@ import type { ServerConfig } from '../types/config';
 // -----------------------------------------------------------------------------
 // Global State & Composables
 
-const { activeConfig, updateServerConfig, closeServerAdvanced } = useConfig();
+const { activeConfig, updateServerConfig, closeServerSettings } = useConfig();
 
 // -----------------------------------------------------------------------------
 // Props & Emits
@@ -128,7 +128,7 @@ const isConsoleLevelDisabled = (level: string): boolean => {
 // Event Handlers
 
 const onCancel = () => {
-  closeServerAdvanced();
+  closeServerSettings();
 };
 
 const onApply = () => {
@@ -143,7 +143,7 @@ const onApply = () => {
     log_file_dir: draft.value.log_file_dir.trim(),
     log_file_level: draft.value.log_file_level,
   });
-  closeServerAdvanced();
+  closeServerSettings();
 };
 
 // -----------------------------------------------------------------------------
@@ -181,9 +181,11 @@ onMounted(() => {
 <template>
   <dialog ref="dialogRef" class="popup-dialog" @click.self="onCancel" @close="onCancel">
     <div class="dialog-content">
-      <h3>Server Advanced Settings</h3>
+      <h3>Server Settings</h3>
       <form @submit.prevent="onApply">
         <div class="dialog-body">
+          <div class="dialog-section-header">Logging &amp; Statistics</div>
+
           <div class="form-group">
             <label class="rt-input-label">Stats cycle</label>
             <div class="input-wrapper">
