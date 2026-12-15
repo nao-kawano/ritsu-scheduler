@@ -17,29 +17,8 @@ use super::*;
 
 use rt_config::{ClientConfig, SchedulerConfig, ServerConfig};
 
-fn create_context() -> ManagerContext {
-    let client_configs = vec![
-        ClientConfig::new(0, 1).unwrap(),
-        ClientConfig::builder(1, 2).offset(1).build().unwrap(),
-        ClientConfig::builder(2, 1)
-            .depends(vec![0])
-            .build()
-            .unwrap(),
-    ];
-    let server_config = ServerConfig::default();
-    let scheduler_config = SchedulerConfig {
-        server_config,
-        client_configs,
-    };
-    let rules = scheduler_config.get_client_rules();
-
-    let mut ctx = ManagerContext::new(scheduler_config.client_configs, rules, 0);
-    ctx.state = ManagerState::Starting;
-    ctx.clients.get_mut(&0).unwrap().last_mid = 9;
-    ctx.clients.get_mut(&1).unwrap().last_mid = 9;
-    ctx.clients.get_mut(&2).unwrap().last_mid = 9;
-    return ctx;
-}
+// -----
+// Test helpers.
 
 fn init_test_logger() {
     let _ = flexi_logger::Logger::try_with_str("trace")
@@ -48,6 +27,53 @@ fn init_test_logger() {
         .write_mode(flexi_logger::WriteMode::SupportCapture)
         .start();
 }
+
+fn create_context() -> ManagerContext {
+    create_context_with_timeout(0)
+}
+
+fn create_context_with_timeout(startup_timeout_ms: u32) -> ManagerContext {
+    let client_configs = vec![
+        ClientConfig::new(0, 1).unwrap(),
+        ClientConfig::builder(1, 2).offset(1).build().unwrap(),
+        ClientConfig::builder(2, 1)
+            .depends(vec![0])
+            .build()
+            .unwrap(),
+    ];
+    let server_config = ServerConfig {
+        startup_timeout_ms,
+        ..ServerConfig::default()
+    };
+    let scheduler_config = SchedulerConfig {
+        server_config,
+        client_configs,
+    };
+    let rules = scheduler_config.get_client_rules();
+
+    let mut ctx = ManagerContext::new(
+        &scheduler_config.server_config,
+        &scheduler_config.client_configs,
+        &rules,
+    );
+    ctx.state = ManagerState::Starting;
+    ctx.clients.get_mut(&0).unwrap().last_mid = 9;
+    ctx.clients.get_mut(&1).unwrap().last_mid = 9;
+    ctx.clients.get_mut(&2).unwrap().last_mid = 9;
+    ctx
+}
+
+fn past_instant(ms: u64) -> std::time::Instant {
+    let now = std::time::Instant::now();
+    now.checked_sub(std::time::Duration::from_millis(ms))
+        .unwrap_or_else(|| {
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+            now
+        })
+}
+
+// -----
+// API tests (ManagerProc order).
 
 #[test]
 fn test_enter_state() {
@@ -72,27 +98,91 @@ fn test_enter_state() {
 }
 
 #[test]
-fn test_on_cycle_start() {
+fn test_on_cycle_start_timeout_disabled() {
     init_test_logger();
-    // create objects.
-    let mut ctx = create_context();
+    let mut ctx = create_context_with_timeout(0);
     let proc = ManagerProcStarting;
 
-    // setup condition.
     ctx.clients.get_mut(&0).unwrap().state = ClientState::Sync;
     ctx.num_active_clients = 1;
+    ctx.stats.created_at = past_instant(100);
 
-    // send event.
     let result = proc.on_cycle_start(&mut ctx, 100).unwrap();
 
-    // check result.
-    assert_eq!(result.len(), 0);
+    assert!(result.is_empty());
     assert_eq!(ctx.state, ManagerState::Starting);
-    assert_eq!(ctx.state_changed, false);
+    assert!(!ctx.state_changed);
+    assert_eq!(ctx.exit_reason, None);
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Sync);
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::None);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::None);
     assert_eq!(ctx.num_active_clients, 1);
+}
+
+#[test]
+fn test_on_cycle_start_timeout_not_elapsed() {
+    init_test_logger();
+    let mut ctx = create_context_with_timeout(60_000);
+    let proc = ManagerProcStarting;
+
+    let result = proc.on_cycle_start(&mut ctx, 100).unwrap();
+
+    assert!(result.is_empty());
+    assert_eq!(ctx.state, ManagerState::Starting);
+    assert!(!ctx.state_changed);
+    assert_eq!(ctx.exit_reason, None);
+}
+
+#[test]
+fn test_on_cycle_start_timeout_no_clients_transitions_to_exited() {
+    init_test_logger();
+    let mut ctx = create_context_with_timeout(50);
+    ctx.stats.created_at = past_instant(100);
+    let proc = ManagerProcStarting;
+
+    let result = proc.on_cycle_start(&mut ctx, 100).unwrap();
+
+    assert!(result.is_empty());
+    assert_eq!(ctx.state, ManagerState::Exited);
+    assert!(ctx.state_changed);
+    assert_eq!(
+        ctx.exit_reason,
+        Some(vec![("reason".to_string(), "StartupTimeout".to_string())])
+    );
+}
+
+#[test]
+fn test_on_cycle_start_timeout_mixed_clients_transitions_to_exiting() {
+    init_test_logger();
+    let mut ctx = create_context_with_timeout(50);
+    let proc = ManagerProcStarting;
+
+    // Set CID 0 to Active (Ready), CID 1 to Sync, and leave CID 2 as None.
+    ctx.clients.get_mut(&0).unwrap().state = ClientState::Active;
+    let _ = ctx.sched.on_ready(0).unwrap();
+    ctx.clients.get_mut(&1).unwrap().state = ClientState::Sync;
+    ctx.num_active_clients = 2;
+    ctx.stats.created_at = past_instant(100);
+
+    let result = proc.on_cycle_start(&mut ctx, 100).unwrap();
+
+    // Only Ready (Active) client receives ERROR; Sync and None clients remain untouched.
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].mtype, MessageType::Error);
+    assert_eq!(result[0].cid, 0);
+    assert_eq!(
+        result[0].get_extra("reason"),
+        Some(&"StartupTimeout".to_string())
+    );
+    assert_eq!(ctx.state, ManagerState::Exiting);
+    assert!(ctx.state_changed);
+    assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Exiting);
+    assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Sync);
+    assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::None);
+    assert_eq!(
+        ctx.exit_reason,
+        Some(vec![("reason".to_string(), "StartupTimeout".to_string())])
+    );
 }
 
 #[test]
@@ -161,6 +251,68 @@ fn test_on_client_join() {
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Sync);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Sync);
     assert_eq!(ctx.num_active_clients, 3);
+}
+
+#[test]
+fn test_on_client_join_incompatible_version() {
+    init_test_logger();
+    // create objects.
+    let mut ctx = create_context();
+    let proc = ManagerProcStarting;
+
+    // setup condition.
+    ctx.clients.get_mut(&0).unwrap().state = ClientState::None;
+    ctx.num_active_clients = 0;
+
+    // send event.
+    let m = Message::new(
+        MessageType::Join,
+        0,
+        0,
+        Some(vec![("version".to_string(), "999".to_string())]),
+    )
+    .unwrap();
+    let result = proc.on_client_join(&mut ctx, &m).unwrap();
+
+    // check result.
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].mtype, MessageType::Error);
+    assert_eq!(
+        result[0].get_extra("reason"),
+        Some(&"IncompatibleVersion".to_string())
+    );
+    assert_eq!(result[0].cid, 0);
+    assert_eq!(ctx.state, ManagerState::Starting);
+    assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::None);
+    assert_eq!(ctx.num_active_clients, 0);
+}
+
+#[test]
+fn test_on_client_join_missing_version() {
+    init_test_logger();
+    // create objects.
+    let mut ctx = create_context();
+    let proc = ManagerProcStarting;
+
+    // setup condition.
+    ctx.clients.get_mut(&0).unwrap().state = ClientState::None;
+    ctx.num_active_clients = 0;
+
+    // send event.
+    let m = Message::new(MessageType::Join, 0, 0, None).unwrap();
+    let result = proc.on_client_join(&mut ctx, &m).unwrap();
+
+    // check result.
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].mtype, MessageType::Error);
+    assert_eq!(
+        result[0].get_extra("reason"),
+        Some(&"IncompatibleVersion".to_string())
+    );
+    assert_eq!(result[0].cid, 0);
+    assert_eq!(ctx.state, ManagerState::Starting);
+    assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::None);
+    assert_eq!(ctx.num_active_clients, 0);
 }
 
 #[test]
@@ -336,66 +488,4 @@ fn test_on_shutdown() {
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Exiting);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Sync);
     assert_eq!(ctx.num_active_clients, 3);
-}
-
-#[test]
-fn test_on_client_join_incompatible_version() {
-    init_test_logger();
-    // create objects.
-    let mut ctx = create_context();
-    let proc = ManagerProcStarting;
-
-    // setup condition.
-    ctx.clients.get_mut(&0).unwrap().state = ClientState::None;
-    ctx.num_active_clients = 0;
-
-    // send event.
-    let m = Message::new(
-        MessageType::Join,
-        0,
-        0,
-        Some(vec![("version".to_string(), "999".to_string())]),
-    )
-    .unwrap();
-    let result = proc.on_client_join(&mut ctx, &m).unwrap();
-
-    // check result.
-    assert_eq!(result.len(), 1);
-    assert_eq!(result[0].mtype, MessageType::Error);
-    assert_eq!(
-        result[0].get_extra("reason"),
-        Some(&"IncompatibleVersion".to_string())
-    );
-    assert_eq!(result[0].cid, 0);
-    assert_eq!(ctx.state, ManagerState::Starting);
-    assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::None);
-    assert_eq!(ctx.num_active_clients, 0);
-}
-
-#[test]
-fn test_on_client_join_missing_version() {
-    init_test_logger();
-    // create objects.
-    let mut ctx = create_context();
-    let proc = ManagerProcStarting;
-
-    // setup condition.
-    ctx.clients.get_mut(&0).unwrap().state = ClientState::None;
-    ctx.num_active_clients = 0;
-
-    // send event.
-    let m = Message::new(MessageType::Join, 0, 0, None).unwrap();
-    let result = proc.on_client_join(&mut ctx, &m).unwrap();
-
-    // check result.
-    assert_eq!(result.len(), 1);
-    assert_eq!(result[0].mtype, MessageType::Error);
-    assert_eq!(
-        result[0].get_extra("reason"),
-        Some(&"IncompatibleVersion".to_string())
-    );
-    assert_eq!(result[0].cid, 0);
-    assert_eq!(ctx.state, ManagerState::Starting);
-    assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::None);
-    assert_eq!(ctx.num_active_clients, 0);
 }

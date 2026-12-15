@@ -19,7 +19,7 @@
 #[allow(unused_imports)]
 use log::{debug, error, info, trace, warn};
 
-use rt_config::{ClientConfig, ClientRule};
+use rt_config::{ClientConfig, ClientRule, ServerConfig};
 use rt_message::{Message, MessageType};
 
 mod context;
@@ -61,13 +61,12 @@ pub struct EventManager {
 
 impl EventManager {
     pub fn new(
-        client_configs: Vec<ClientConfig>,
-        rules: HashMap<u16, ClientRule>,
-        stats_interval_cycle: u32,
+        server_config: &ServerConfig,
+        client_configs: &[ClientConfig],
+        rules: &HashMap<u16, ClientRule>,
     ) -> Self {
         // create context.
-        let mut context: ManagerContext =
-            ManagerContext::new(client_configs, rules, stats_interval_cycle);
+        let mut context: ManagerContext = ManagerContext::new(server_config, client_configs, rules);
         // create procs.
         let mut procs: HashMap<ManagerState, Box<dyn ManagerProc>> = HashMap::new();
         procs.insert(ManagerState::Starting, Box::new(ManagerProcStarting));

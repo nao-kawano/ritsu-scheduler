@@ -52,7 +52,11 @@ fn test_manager_context_new() {
     let rules = scheduler_config.get_client_rules();
 
     // When
-    let context = ManagerContext::new(scheduler_config.client_configs, rules, 0);
+    let context = ManagerContext::new(
+        &scheduler_config.server_config,
+        &scheduler_config.client_configs,
+        &rules,
+    );
 
     // Then
     assert_eq!(context.state, ManagerState::Starting);
@@ -65,6 +69,70 @@ fn test_manager_context_new() {
 }
 
 #[test]
+fn test_manager_context_new_sorted_cids_and_failsafe_fields() {
+    // Given
+    let server_config = ServerConfig {
+        startup_timeout_ms: 1500,
+        shutdown_timeout_ms: 800,
+        ..ServerConfig::default()
+    };
+    let client_configs = vec![
+        ClientConfig::new(20, 1).unwrap(),
+        ClientConfig::new(5, 1).unwrap(),
+        ClientConfig::new(10, 1).unwrap(),
+    ];
+    let scheduler_config = SchedulerConfig {
+        server_config,
+        client_configs,
+    };
+    let rules = scheduler_config.get_client_rules();
+
+    // When
+    let context = ManagerContext::new(
+        &scheduler_config.server_config,
+        &scheduler_config.client_configs,
+        &rules,
+    );
+
+    // Then
+    assert_eq!(context.sorted_cids, vec![5, 10, 20]);
+    assert_eq!(context.startup_timeout_ms, 1500);
+    assert_eq!(context.shutdown_timeout_ms, 800);
+    for &cid in &[5, 10, 20] {
+        assert_eq!(context.clients.get(&cid).unwrap().consecutive_faults, 0);
+    }
+}
+
+#[test]
+#[should_panic(expected = "Client config is empty")]
+fn test_manager_context_new_empty_configs() {
+    // Given
+    let server_config = ServerConfig::default();
+    let client_configs: Vec<ClientConfig> = vec![];
+    let rules: HashMap<u16, ClientRule> = HashMap::new();
+
+    // When
+    ManagerContext::new(&server_config, &client_configs, &rules);
+}
+
+#[test]
+#[should_panic]
+fn test_manager_context_new_no_rule() {
+    // Given
+    let server_config = ServerConfig::default();
+    let client_configs = vec![
+        ClientConfig::builder(1, 2)
+            .depends(vec![0])
+            .build()
+            .unwrap(),
+    ];
+    let rules: HashMap<u16, ClientRule> = HashMap::new(); // Missing rule for CID 1
+
+    // When
+    ManagerContext::new(&server_config, &client_configs, &rules);
+}
+
+#[test]
 fn test_manager_context_set_state() {
     // Given
     let server_config = ServerConfig::default();
@@ -74,7 +142,11 @@ fn test_manager_context_set_state() {
         client_configs,
     };
     let rules = scheduler_config.get_client_rules();
-    let mut context = ManagerContext::new(scheduler_config.client_configs, rules, 0);
+    let mut context = ManagerContext::new(
+        &scheduler_config.server_config,
+        &scheduler_config.client_configs,
+        &rules,
+    );
 
     // When
     let result = context.set_state(ManagerState::Running);
@@ -93,42 +165,19 @@ fn test_manager_context_set_state() {
 }
 
 #[test]
-#[should_panic(expected = "Client config is empty")]
-fn test_manager_context_new_empty_configs() {
-    // Given
-    let configs: Vec<ClientConfig> = vec![];
-    let rules: HashMap<u16, ClientRule> = HashMap::new();
-
-    // When
-    ManagerContext::new(configs, rules, 0);
-}
-
-#[test]
-#[should_panic]
-fn test_manager_context_new_no_rule() {
-    // Given
-    let configs = vec![
-        ClientConfig::builder(1, 2)
-            .depends(vec![0])
-            .build()
-            .unwrap(),
-    ];
-    let rules: HashMap<u16, ClientRule> = HashMap::new(); // Missing rule for CID 1
-
-    // When
-    ManagerContext::new(configs, rules, 0);
-}
-
-#[test]
 fn test_server_stats_calc_elapsed_times_normal() {
     // Given
-    let configs = vec![ClientConfig::new(0, 1).unwrap()];
+    let client_configs = vec![ClientConfig::new(0, 1).unwrap()];
     let scheduler_config = SchedulerConfig {
         server_config: ServerConfig::default(),
-        client_configs: configs,
+        client_configs,
     };
     let rules = scheduler_config.get_client_rules();
-    let mut context = ManagerContext::new(scheduler_config.client_configs, rules, 0);
+    let mut context = ManagerContext::new(
+        &scheduler_config.server_config,
+        &scheduler_config.client_configs,
+        &rules,
+    );
 
     let t0 = std::time::Instant::now();
     context.stats.created_at = t0;
@@ -149,13 +198,17 @@ fn test_server_stats_calc_elapsed_times_normal() {
 #[test]
 fn test_server_stats_calc_elapsed_times_bypass_running() {
     // Given
-    let configs = vec![ClientConfig::new(0, 1).unwrap()];
+    let client_configs = vec![ClientConfig::new(0, 1).unwrap()];
     let scheduler_config = SchedulerConfig {
         server_config: ServerConfig::default(),
-        client_configs: configs,
+        client_configs,
     };
     let rules = scheduler_config.get_client_rules();
-    let mut context = ManagerContext::new(scheduler_config.client_configs, rules, 0);
+    let mut context = ManagerContext::new(
+        &scheduler_config.server_config,
+        &scheduler_config.client_configs,
+        &rules,
+    );
 
     let t0 = std::time::Instant::now();
     context.stats.created_at = t0;
@@ -176,13 +229,17 @@ fn test_server_stats_calc_elapsed_times_bypass_running() {
 #[test]
 fn test_server_stats_calc_elapsed_times_direct_exit() {
     // Given
-    let configs = vec![ClientConfig::new(0, 1).unwrap()];
+    let client_configs = vec![ClientConfig::new(0, 1).unwrap()];
     let scheduler_config = SchedulerConfig {
         server_config: ServerConfig::default(),
-        client_configs: configs,
+        client_configs,
     };
     let rules = scheduler_config.get_client_rules();
-    let mut context = ManagerContext::new(scheduler_config.client_configs, rules, 0);
+    let mut context = ManagerContext::new(
+        &scheduler_config.server_config,
+        &scheduler_config.client_configs,
+        &rules,
+    );
 
     let t0 = std::time::Instant::now();
     context.stats.created_at = t0;

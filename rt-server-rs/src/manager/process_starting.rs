@@ -39,9 +39,42 @@ impl ManagerProc for ManagerProcStarting {
         context.sched.reset_state();
     }
 
-    fn on_cycle_start(&self, _context: &mut ManagerContext, _global_cycle: u64) -> EventResult {
-        trace!("on_cycle_start (nop)");
-        Ok(vec![])
+    fn on_cycle_start(&self, context: &mut ManagerContext, _global_cycle: u64) -> EventResult {
+        if context.startup_timeout_ms == 0 {
+            trace!("on_cycle_start (nop)");
+            return Ok(vec![]);
+        }
+        let elapsed = context.stats.created_at.elapsed();
+        let timeout = std::time::Duration::from_millis(context.startup_timeout_ms as u64);
+        if elapsed < timeout {
+            trace!("on_cycle_start (nop)");
+            return Ok(vec![]);
+        }
+
+        // Collect unready clients in deterministic CID order for diagnostics.
+        let unready_clients: Vec<String> = context
+            .sorted_cids
+            .iter()
+            .filter_map(|&cid| {
+                let client = context.clients.get(&cid)?;
+                (client.state != ClientState::Active)
+                    .then(|| format!("CID:{:03}({:?})", cid, client.state))
+            })
+            .collect();
+        warn!(
+            "Startup timeout exceeded ({}ms >= {}ms), unready clients: [{}]",
+            elapsed.as_millis(),
+            context.startup_timeout_ms,
+            unready_clients.join(", ")
+        );
+        warn!(
+            "<STAT> CYC:{:012} ABORT (Reason: StartupTimeout)",
+            context.running_cycle
+        );
+        let mut responses: Vec<Message> = Vec::new();
+        context.exit_reason = Some(vec![("reason".to_string(), "StartupTimeout".to_string())]);
+        self.going_to_exit(context, &mut responses);
+        Ok(responses)
     }
 
     fn on_client_join(&self, context: &mut ManagerContext, message: &Message) -> EventResult {

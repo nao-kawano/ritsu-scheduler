@@ -21,6 +21,17 @@ use rt_message::{Message, MessageType};
 use crate::manager::ManagerState;
 use crate::manager::context::{ClientState, ManagerContext};
 
+// -----
+// Test helpers.
+
+fn init_test_logger() {
+    let _ = flexi_logger::Logger::try_with_str("trace")
+        .unwrap()
+        .log_to_stderr()
+        .write_mode(flexi_logger::WriteMode::SupportCapture)
+        .start();
+}
+
 fn create_context() -> ManagerContext {
     let client_configs = vec![
         ClientConfig::new(0, 1).unwrap(),
@@ -37,7 +48,11 @@ fn create_context() -> ManagerContext {
     };
     let rules = scheduler_config.get_client_rules();
 
-    let mut ctx = ManagerContext::new(scheduler_config.client_configs, rules, 0);
+    let mut ctx = ManagerContext::new(
+        &scheduler_config.server_config,
+        &scheduler_config.client_configs,
+        &rules,
+    );
     ctx.state = ManagerState::Exited;
     return ctx;
 }
@@ -53,13 +68,8 @@ fn check_context_changed(ctx: &ManagerContext) -> bool {
     return ret;
 }
 
-fn init_test_logger() {
-    let _ = flexi_logger::Logger::try_with_str("trace")
-        .unwrap()
-        .log_to_stderr()
-        .write_mode(flexi_logger::WriteMode::SupportCapture)
-        .start();
-}
+// -----
+// API tests (ManagerProc order).
 
 #[test]
 fn test_enter_state() {
