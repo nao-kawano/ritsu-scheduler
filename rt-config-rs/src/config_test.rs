@@ -79,6 +79,7 @@ fn test_client_config_builder() {
         .start_cycle(3)
         .offset(1)
         .depends(vec![0])
+        .max_consecutive_faults(5)
         .display_name(name)
         .expected_duration_ms(10)
         .build()
@@ -88,12 +89,14 @@ fn test_client_config_builder() {
     assert_eq!(config.interval, 2);
     assert_eq!(config.offset, 1);
     assert_eq!(config.depends, vec![0]);
+    assert_eq!(config.max_consecutive_faults, 5);
     assert_eq!(config.display_name, name);
     assert_eq!(config.expected_duration_ms, 10);
 
-    // Verify default start_cycle is 0.
+    // Verify default optional fields are 0.
     let default_config = ClientConfig::new(2, 4).unwrap();
     assert_eq!(default_config.start_cycle, 0);
+    assert_eq!(default_config.max_consecutive_faults, 0);
 }
 
 fn create_config(client_configs: Vec<ClientConfig>) -> SchedulerConfig {
@@ -382,6 +385,8 @@ fn test_server_config_logging_defaults() {
     let config: ServerConfig = toml::from_str(toml_str).unwrap();
     assert_eq!(config.cycle_time_ms, 50);
     assert_eq!(config.stats_interval_cycle, 0);
+    assert_eq!(config.startup_timeout_ms, 0);
+    assert_eq!(config.shutdown_timeout_ms, 0);
     assert_eq!(config.log_level, "info");
     assert_eq!(config.log_file_dir, "");
     assert_eq!(config.log_file_level, "debug");
@@ -399,6 +404,8 @@ fn test_server_config_default_trait() {
     let config = ServerConfig::default();
     assert_eq!(config.cycle_time_ms, 50);
     assert_eq!(config.stats_interval_cycle, 0);
+    assert_eq!(config.startup_timeout_ms, 0);
+    assert_eq!(config.shutdown_timeout_ms, 0);
     assert_eq!(config.log_level, "info");
     assert_eq!(config.log_file_dir, "");
     assert_eq!(config.log_file_level, "debug");
@@ -522,6 +529,8 @@ fn test_scheduler_config_toml_roundtrip() {
         server_config: ServerConfig {
             cycle_time_ms: 25,
             stats_interval_cycle: 100,
+            startup_timeout_ms: 30000,
+            shutdown_timeout_ms: 5000,
             log_level: "debug".to_string(),
             log_file_dir: "./logs".to_string(),
             log_file_level: "info".to_string(),
@@ -532,6 +541,7 @@ fn test_scheduler_config_toml_roundtrip() {
         },
         client_configs: vec![
             ClientConfig::builder(1, 2)
+                .max_consecutive_faults(5)
                 .display_name("Lead")
                 .expected_duration_ms(10)
                 .build()
@@ -550,6 +560,8 @@ fn test_scheduler_config_toml_roundtrip() {
     assert!(deserialized.validate().is_ok());
     assert_eq!(deserialized.server_config.cycle_time_ms, 25);
     assert_eq!(deserialized.server_config.stats_interval_cycle, 100);
+    assert_eq!(deserialized.server_config.startup_timeout_ms, 30000);
+    assert_eq!(deserialized.server_config.shutdown_timeout_ms, 5000);
     assert_eq!(deserialized.server_config.log_level, "debug");
     assert_eq!(deserialized.server_config.log_file_dir, "./logs");
     assert_eq!(deserialized.server_config.log_file_level, "info");
@@ -561,7 +573,9 @@ fn test_scheduler_config_toml_roundtrip() {
         }
     );
     assert_eq!(deserialized.client_configs.len(), 2);
+    assert_eq!(deserialized.client_configs[0].max_consecutive_faults, 5);
     assert_eq!(deserialized.client_configs[0].display_name, "Lead");
+    assert_eq!(deserialized.client_configs[1].max_consecutive_faults, 0);
     assert_eq!(deserialized.client_configs[1].depends, vec![1]);
 }
 
@@ -712,6 +726,7 @@ fn test_scheduler_config_validation_server_and_combined_errors() {
         interval: 0,
         offset: 0,
         depends: Vec::new(),
+        max_consecutive_faults: 0,
         display_name: String::new(),
         expected_duration_ms: 0,
     }]);
@@ -737,6 +752,7 @@ fn test_scheduler_config_validation_server_and_combined_errors() {
                 interval: 0,
                 offset: 0,
                 depends: Vec::new(),
+                max_consecutive_faults: 0,
                 display_name: String::new(),
                 expected_duration_ms: 0,
             },
@@ -746,6 +762,7 @@ fn test_scheduler_config_validation_server_and_combined_errors() {
                 interval: 2,
                 offset: 2,
                 depends: Vec::new(),
+                max_consecutive_faults: 0,
                 display_name: String::new(),
                 expected_duration_ms: 0,
             },
@@ -760,4 +777,68 @@ fn test_scheduler_config_validation_server_and_combined_errors() {
     let cid5_pos = display.find("[ClientConfig CID:005]").unwrap();
     let cid20_pos = display.find("[ClientConfig CID:020]").unwrap();
     assert!(server_pos < cid5_pos && cid5_pos < cid20_pos);
+}
+
+#[test]
+fn test_failsafe_config_toml_defaults_and_bounds() {
+    // Legacy TOML omitting fail-safe fields defaults all new fields to 0 (disabled).
+    let legacy_toml = r#"
+        [server_config]
+        cycle_time_ms = 50
+
+        [server_config.transport]
+        type = "udp"
+        addr = "127.0.0.1"
+        port = 7878
+
+        [[client_configs]]
+        client_id = 10
+        start_cycle = 0
+        interval = 2
+        offset = 0
+        depends = []
+    "#;
+    let legacy: SchedulerConfig = toml::from_str(legacy_toml).unwrap();
+    assert!(legacy.validate().is_ok());
+    assert_eq!(legacy.server_config.startup_timeout_ms, 0);
+    assert_eq!(legacy.server_config.shutdown_timeout_ms, 0);
+    assert_eq!(legacy.client_configs[0].max_consecutive_faults, 0);
+
+    // Sub-cycle timeouts and upper type bounds are all accepted.
+    let boundary_toml = r#"
+        [server_config]
+        cycle_time_ms = 50
+        startup_timeout_ms = 1
+        shutdown_timeout_ms = 4294967295
+
+        [server_config.transport]
+        type = "udp"
+        addr = "127.0.0.1"
+        port = 7878
+
+        [[client_configs]]
+        client_id = 10
+        start_cycle = 0
+        interval = 2
+        offset = 0
+        depends = []
+        max_consecutive_faults = 255
+    "#;
+    let boundary: SchedulerConfig = toml::from_str(boundary_toml).unwrap();
+    assert!(boundary.validate().is_ok());
+    assert_eq!(boundary.server_config.startup_timeout_ms, 1);
+    assert_eq!(boundary.server_config.shutdown_timeout_ms, u32::MAX);
+    assert_eq!(boundary.client_configs[0].max_consecutive_faults, u8::MAX);
+
+    // Value exceeding u8::MAX for max_consecutive_faults is rejected on deserialize.
+    let overflow_toml = r#"
+        client_id = 10
+        start_cycle = 0
+        interval = 2
+        offset = 0
+        depends = []
+        max_consecutive_faults = 256
+    "#;
+    let result: Result<ClientConfig, _> = toml::from_str(overflow_toml);
+    assert!(result.is_err());
 }
