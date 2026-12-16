@@ -111,3 +111,27 @@ Note:
   - **Note on Server Shutdown**: Based on the request-response model, shutdown notifications are delivered exclusively via `ERROR` responses.
     - Clients in the `Ready` state (waiting for response) receive an immediate `ERROR` and transition to `Exiting`.
     - Other clients transition to `Exiting` after receiving an `ERROR` in response to their next request (typically `READY`).
+
+### Server Lifecycle & Fail-Safe Transitions
+
+In addition to per-client states, the server maintains an overall manager state (`Starting`, `Running`, `Exiting`, `Exited`) that governs startup synchronization, runtime fail-safe monitoring, and graceful shutdown.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Starting
+    Starting --> Running : All clients Active
+    Starting --> Exiting : StartupTimeout or Shutdown (clients connected)
+    Starting --> Exited : StartupTimeout or Shutdown (no clients connected)
+
+    Running --> Exiting : ClientExit, CycleLimitReached, FailSafe, or Shutdown
+    Running --> Exited : Shutdown / ClientExit (no remaining clients)
+
+    Exiting --> Exited : All clients None or ShutdownTimeout
+    Exited --> [*]
+```
+
+- **Cycle-Event Driven Checks**: Startup timeout, runtime fail-safe evaluation, and shutdown timeout are all evaluated on the existing periodic cycle-start event (`cycle_time_ms` interval) with no dedicated watchdog timer.
+- **Startup Timeout (`Starting`)**: When `startup_timeout_ms > 0` and elapsed time since startup reaches or exceeds the threshold, the server logs unready clients in ascending CID order, emits `ABORT (Reason: StartupTimeout)`, sets `exit_reason` to `StartupTimeout`, and enters `Exiting` (or `Exited` immediately if no clients are active).
+- **Runtime Fail-Safe (`Running`)**: Evaluated **after** scheduling `on_start()`, updating statistics, and generating `START` / `SKIP` responses for the current cycle so that cycle responses and transition logs are never dropped. Each client with `max_consecutive_faults > 0` on its target cycle increments its consecutive fault counter when in `Overrun`, `Late`, or `Skip`; the counter resets to `0` only on normal `Running -> Idle` completion. Evaluation runs in ascending CID order: all clients reaching their threshold in the same cycle are logged, and the lowest CID is deterministically chosen for `ABORT (Reason: FailSafe, CID:XXX)` and `ERROR (reason=FailSafe, cid=XXX)`.
+- **Shutdown Timeout (`Exiting`)**: When `shutdown_timeout_ms > 0` and elapsed time since entering `Exiting` reaches or exceeds the threshold, the server logs remaining non-`None` clients in ascending CID order, emits `ABORT (Reason: ShutdownTimeout)`, and forces transition to `Exited`.
+- **Process Exit Code**: Controlled operational stops—including `StartupTimeout`, `FailSafe`, and `ShutdownTimeout`—terminate with `ExitCode::SUCCESS`, reserving non-zero exit codes for fatal startup or configuration failures.

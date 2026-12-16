@@ -40,6 +40,22 @@ By default, the server reads `config.toml` from the current working directory, b
 - **Note:** This is currently implemented using an interval-based trigger.
   - The underlying architecture is designed to support various cycle triggers for future extensibility.
 
+#### Startup Wait Timeout (Key: `startup_timeout_ms`)
+
+- **Requirement**: Optional (Default: `0` / disabled) | **Type**: Integer (`u32`) | **Unit**: milliseconds
+- Specifies the maximum time to wait in the `Starting` state before aborting if not all configured clients have joined and become ready (`Active`).
+  - Setting `0` or omitting the parameter disables the timeout.
+- **Evaluation Timing Note**: Evaluated on the existing periodic cycle-start event (`cycle_time_ms` interval) rather than a dedicated timer. Actual timeout detection occurs on the first cycle boundary after the elapsed time reaches or exceeds the configured value (up to roughly `+ cycle_time_ms` granularity). Small non-zero values (`0 < startup_timeout_ms < cycle_time_ms`) are accepted without validation error and trigger on the first cycle check once elapsed.
+- **Trigger Behavior**: Logs unready clients in ascending CID order, emits an `ABORT (Reason: StartupTimeout)` log, and initiates shutdown (`ERROR (reason=StartupTimeout)` to ready clients, or immediate transition to `Exited` if no clients are connected).
+
+#### Shutdown Wait Timeout (Key: `shutdown_timeout_ms`)
+
+- **Requirement**: Optional (Default: `0` / disabled) | **Type**: Integer (`u32`) | **Unit**: milliseconds
+- Specifies the maximum time to wait in the `Exiting` state before forcing termination if any clients have not disconnected with `EXIT`.
+  - Setting `0` or omitting the parameter disables the timeout.
+- **Evaluation Timing Note**: Evaluated on the existing cycle-start event (`cycle_time_ms` interval) with the same cycle-boundary granularity (up to roughly `+ cycle_time_ms`); small non-zero values (`0 < shutdown_timeout_ms < cycle_time_ms`) are accepted and trigger on the first cycle check once elapsed.
+- **Trigger Behavior**: Logs remaining non-disconnected clients in ascending CID order, emits an `ABORT (Reason: ShutdownTimeout)` log, and forces transition to `Exited`.
+
 #### Statistics Log Interval (Key: `stats_interval_cycle`)
 
 - **Requirement**: Optional (Default: `0` / disabled) | **Type**: Integer (`u32`) | **Unit**: cycles
@@ -157,6 +173,18 @@ Per-client configuration options:
 - **Lifecycle and Reset**:
   - Dependency completion flags are cleared at the start of each client's execution cycle.
   - This ensures that a client always waits for the execution result of the _latest_ execution cycle of its dependencies, preventing premature startup due to leftover completion flags from previous execution cycles.
+
+#### Max Consecutive Faults (Key: `max_consecutive_faults`)
+
+- **Requirement**: Optional (Default: `0` / disabled) | **Type**: Integer (`u8`) | **Range**: `0` – `255`
+- Specifies the maximum number of consecutive scheduling faults (`Overrun`, `Late`, or `Skip`) permitted on this client's target cycles before triggering a fail-safe shutdown.
+  - Setting `0` or omitting the parameter disables runtime fail-safe monitoring for this client (there is no global server-level default; configure per client).
+- **Counting & Reset Semantics**:
+  - Evaluated on each of this client's own target cycles (independent of other clients' `interval`).
+  - Incremented by `1` whenever the client is in `Overrun`, `Late`, or `Skip` state at cycle start.
+  - Reset to `0` **only** upon normal completion (`Running -> Idle`), absorbing transient single-cycle spikes while still detecting chronic overruns, unresponsive hangs, and cascaded skips.
+- **No Lower-Bound Constraint**: Any non-zero value (`1`–`255`) is accepted, allowing strict single-fault stops (`1`) on lossless transports such as loopback.
+- **UDP Packet Loss Guidance**: Because `rt-client-rs` defaults to a `READY` retransmission timeout of `interval_sec * 2.2`, a single lost packet when execution completes late within a target period `T` (e.g., after `0.8T`) can cause up to 3 consecutive `Late` target cycles before recovery (`d + 2.2T < 3.2T < 4.0T`). Over UDP, setting **`4` or higher** is recommended if you want to tolerate a single packet loss retry without triggering fail-safe shutdown.
 
 #### Display Name (Key: `display_name`)
 

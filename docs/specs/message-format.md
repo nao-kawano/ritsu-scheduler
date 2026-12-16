@@ -24,8 +24,8 @@ Key:
     Client applications parsing this value must use a 64-bit integer type (like `i64` in Rust, `int64_t` in C/C++,
     or standard `int` in Python) to prevent overflow.
     Included in "START", "SKIP", "LATE" for "READY" request.
-  - "reason": Error reason (e.g. "IncompatibleVersion", "Shutdown", "ClientExit", "CycleLimitReached"). Included in "ERROR".
-  - "cid": Client ID (e.g. "001"). Used with "reason=ClientExit" to specify the source of the exit.
+  - "reason": Error reason (e.g. "IncompatibleVersion", "Shutdown", "ClientExit", "CycleLimitReached", "StartupTimeout", "FailSafe"). Included in "ERROR".
+  - "cid": Client ID (e.g. "001"). Used with "reason=ClientExit" or "reason=FailSafe" to specify the client that triggered the shutdown.
 ```
 
 ## MessageType
@@ -75,7 +75,7 @@ MessageType is divided into requests from the client and responses from the serv
   - Returned for "JOIN", "READY", "DONE".
   - Indicates that the request is invalid or the server is in an invalid state.
   - Except for "JOIN" errors, the client must send "EXIT" to the server and exit.
-  - **Extras**: Includes `reason=TEXT`.
+  - **Extras**: Includes `reason=TEXT` (and `cid=XXX` when `reason=ClientExit` or `reason=FailSafe`).
 
 ## MessageID
 
