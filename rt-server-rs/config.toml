@@ -8,6 +8,10 @@
 # [server_config] - Global server settings
 # ------------------------------------------------------------------------------
 # cycle_time_ms:        (u32) Duration of one base scheduling cycle in milliseconds.
+# startup_timeout_ms:   (u32, optional) Max wait time in milliseconds during Starting state
+#                       before aborting if not all clients become ready. Set to 0 or omit to disable.
+# shutdown_timeout_ms:  (u32, optional) Max wait time in milliseconds during Exiting state
+#                       before forcing exit if clients do not disconnect. Set to 0 or omit to disable.
 # stats_interval_cycle: (u32, optional) Interval in cycles to log performance stats.
 #                       Set to 0 or omit to disable.
 # log_level:            (string, optional) Console log level ("off", "error", "warn", "info", "debug", "trace").
@@ -18,11 +22,13 @@
 #                       Defaults to "debug".
 # ------------------------------------------------------------------------------
 [server_config]
-cycle_time_ms = 50         # High-frequency control loop (20Hz)
-stats_interval_cycle = 200 # Performance summary every 10 seconds (200 * 50ms)
-log_level = "info"         # Standard operational events to console
-log_file_dir = "./logs"    # Enable rotating async file logging
-log_file_level = "debug"   # Capture detailed transition metrics to file
+cycle_time_ms = 50          # High-frequency control loop (20Hz)
+startup_timeout_ms = 30000  # Abort startup if clients are not all ready within 30s (0 = disabled)
+shutdown_timeout_ms = 5000  # Force exit if clients do not finish disconnecting within 5s (0 = disabled)
+stats_interval_cycle = 200  # Performance summary every 10 seconds (200 * 50ms)
+log_level = "info"          # Standard operational events to console
+log_file_dir = "./logs"     # Enable rotating async file logging
+log_file_level = "debug"    # Capture detailed transition metrics to file
 
 # [server_config.transport] - Server communication transport settings
 # ------------------------------------------------------------------------------
@@ -40,14 +46,17 @@ port = 7878                # Standard port for Ritsu communication (1-65535)
 # ------------------------------------------------------------------------------
 # Repeat this section for each client you want to manage.
 #
-# client_id:            (u16) Unique ID for the client (0-999).
-# start_cycle:          (u8)  Initial start cycle number before starting execution.
-# interval:             (u8)  Execution period. (1 = every cycle, 2 = every 2nd cycle, etc.)
-# offset:               (u8)  Starting cycle offset. Must be less than 'interval'.
-# depends:              (list) List of Client IDs that must complete before this runs.
-#                       All dependents must have the SAME 'start_cycle' and 'interval' values.
-# display_name:         (string, optional) Human-readable name for visualization (max 20 chars).
-# expected_duration_ms: (u32, optional) Expected execution time for visualization.
+# client_id:              (u16) Unique ID for the client (0-999).
+# start_cycle:            (u8)  Initial start cycle number before starting execution.
+# interval:               (u8)  Execution period. (1 = every cycle, 2 = every 2nd cycle, etc.)
+# offset:                 (u8)  Starting cycle offset. Must be less than 'interval'.
+# depends:                (list) List of Client IDs that must complete before this runs.
+#                         All dependents must have the SAME 'start_cycle' and 'interval' values.
+# max_consecutive_faults: (u8, optional) Consecutive fault (Overrun/Late/Skip) threshold per target
+#                         cycle before triggering fail-safe shutdown (0-255; 0 or omit to disable).
+#                         Recommended >= 4 over UDP to tolerate a single packet loss retry.
+# display_name:           (string, optional) Human-readable name for visualization (max 20 chars).
+# expected_duration_ms:   (u32, optional) Expected execution time for visualization.
 # ------------------------------------------------------------------------------
 
 # Example 1: A base client that runs every 2 cycles starting from cycle 0.
@@ -57,6 +66,7 @@ start_cycle = 0
 interval = 2
 offset = 0
 depends = []
+max_consecutive_faults = 5 # Recommended (>= 4) to absorb a single UDP packet loss
 display_name = "Sensor"
 expected_duration_ms = 15
 
@@ -69,6 +79,7 @@ start_cycle = 0
 interval = 2
 offset = 0
 depends = [10]
+max_consecutive_faults = 0 # Explicitly disabled
 display_name = "Processor"
 expected_duration_ms = 20
 
@@ -81,5 +92,6 @@ start_cycle = 0
 interval = 2
 offset = 1
 depends = []
+max_consecutive_faults = 4 # Strict threshold at the minimum recommended for UDP
 display_name = "Actuator"
 expected_duration_ms = 40
