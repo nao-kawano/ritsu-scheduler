@@ -384,9 +384,9 @@ fn test_server_config_logging_defaults() {
     "#;
     let config: ServerConfig = toml::from_str(toml_str).unwrap();
     assert_eq!(config.cycle_time_ms, 50);
-    assert_eq!(config.stats_interval_cycle, 0);
     assert_eq!(config.startup_timeout_ms, 0);
     assert_eq!(config.shutdown_timeout_ms, 0);
+    assert_eq!(config.stats_interval_cycle, 0);
     assert_eq!(config.log_level, "info");
     assert_eq!(config.log_file_dir, "");
     assert_eq!(config.log_file_level, "debug");
@@ -403,9 +403,9 @@ fn test_server_config_logging_defaults() {
 fn test_server_config_default_trait() {
     let config = ServerConfig::default();
     assert_eq!(config.cycle_time_ms, 50);
-    assert_eq!(config.stats_interval_cycle, 0);
     assert_eq!(config.startup_timeout_ms, 0);
     assert_eq!(config.shutdown_timeout_ms, 0);
+    assert_eq!(config.stats_interval_cycle, 0);
     assert_eq!(config.log_level, "info");
     assert_eq!(config.log_file_dir, "");
     assert_eq!(config.log_file_level, "debug");
@@ -528,9 +528,9 @@ fn test_scheduler_config_toml_roundtrip() {
     let scheduler_config = SchedulerConfig {
         server_config: ServerConfig {
             cycle_time_ms: 25,
-            stats_interval_cycle: 100,
             startup_timeout_ms: 30000,
             shutdown_timeout_ms: 5000,
+            stats_interval_cycle: 100,
             log_level: "debug".to_string(),
             log_file_dir: "./logs".to_string(),
             log_file_level: "info".to_string(),
@@ -554,14 +554,39 @@ fn test_scheduler_config_toml_roundtrip() {
     };
 
     let serialized = toml::to_string(&scheduler_config).unwrap();
-    assert!(serialized.contains("[server_config.transport]"));
+    // Verify serialized server_config keys preserve the canonical group order ahead of [server_config.transport].
+    let expected_keys = [
+        "cycle_time_ms",
+        "startup_timeout_ms",
+        "shutdown_timeout_ms",
+        "stats_interval_cycle",
+        "log_level",
+        "log_file_dir",
+        "log_file_level",
+        "[server_config.transport]",
+    ];
+    let mut prev_pos = None;
+    for key in expected_keys {
+        let pos = serialized
+            .find(key)
+            .unwrap_or_else(|| panic!("Missing key '{}' in serialized TOML:\n{}", key, serialized));
+        if let Some(prev) = prev_pos {
+            assert!(
+                prev < pos,
+                "Expected '{}' after previous key in serialized TOML:\n{}",
+                key,
+                serialized
+            );
+        }
+        prev_pos = Some(pos);
+    }
 
     let deserialized: SchedulerConfig = toml::from_str(&serialized).unwrap();
     assert!(deserialized.validate().is_ok());
     assert_eq!(deserialized.server_config.cycle_time_ms, 25);
-    assert_eq!(deserialized.server_config.stats_interval_cycle, 100);
     assert_eq!(deserialized.server_config.startup_timeout_ms, 30000);
     assert_eq!(deserialized.server_config.shutdown_timeout_ms, 5000);
+    assert_eq!(deserialized.server_config.stats_interval_cycle, 100);
     assert_eq!(deserialized.server_config.log_level, "debug");
     assert_eq!(deserialized.server_config.log_file_dir, "./logs");
     assert_eq!(deserialized.server_config.log_file_level, "info");

@@ -102,8 +102,6 @@ fn default_log_file_level() -> String {
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub struct ServerConfig {
     pub cycle_time_ms: u32,
-    #[serde(default)]
-    pub stats_interval_cycle: u32,
 
     /// Startup wait timeout in milliseconds while in Starting state. 0 disables the timeout.
     #[serde(default)]
@@ -111,6 +109,9 @@ pub struct ServerConfig {
     /// Shutdown wait timeout in milliseconds while in Exiting state. 0 disables the timeout.
     #[serde(default)]
     pub shutdown_timeout_ms: u32,
+
+    #[serde(default)]
+    pub stats_interval_cycle: u32,
 
     /// Console log level filter (e.g. "info", "debug"). Defaults to "info".
     #[serde(default = "default_log_level")]
@@ -131,9 +132,9 @@ impl Default for ServerConfig {
     fn default() -> Self {
         Self {
             cycle_time_ms: 50,
-            stats_interval_cycle: 0,
             startup_timeout_ms: 0,
             shutdown_timeout_ms: 0,
+            stats_interval_cycle: 0,
             log_level: default_log_level(),
             log_file_dir: String::new(),
             log_file_level: default_log_file_level(),
