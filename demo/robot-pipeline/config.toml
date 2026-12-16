@@ -5,6 +5,10 @@
 [server_config]
 # Deterministic pipeline period in milliseconds (200 ms = 5 Hz)
 cycle_time_ms = 200
+# Startup wait timeout in milliseconds while in Starting state (0 = disabled)
+startup_timeout_ms = 0
+# Shutdown wait timeout in milliseconds while in Exiting state (0 = disabled)
+shutdown_timeout_ms = 0
 # Interval (in cycles) for printing periodic scheduling statistics
 stats_interval_cycle = 10
 # Console log level filter ("error", "warn", "info", "debug", "trace")
@@ -30,6 +34,7 @@ start_cycle = 0
 interval = 1
 offset = 0
 depends = []
+max_consecutive_faults = 0
 display_name = "Sensor (C)"
 expected_duration_ms = 10
 
@@ -41,6 +46,7 @@ start_cycle = 0
 interval = 1
 offset = 0
 depends = [10]
+max_consecutive_faults = 0
 display_name = "AI-Vision (Py)"
 expected_duration_ms = 70
 
@@ -52,6 +58,7 @@ start_cycle = 0
 interval = 1
 offset = 0
 depends = [10]
+max_consecutive_faults = 0
 display_name = "Odometry (C)"
 expected_duration_ms = 20
 
@@ -63,6 +70,7 @@ start_cycle = 0
 interval = 1
 offset = 0
 depends = [20, 30]
+max_consecutive_faults = 0
 display_name = "Planner (Rust)"
 expected_duration_ms = 40
 
@@ -74,5 +82,6 @@ start_cycle = 0
 interval = 1
 offset = 0
 depends = [40]
+max_consecutive_faults = 0
 display_name = "Motor (C)"
 expected_duration_ms = 20
