@@ -68,6 +68,8 @@ export const getLogLevelPriority = (level: string): number => {
 
 export interface ServerConfig {
   cycle_time_ms: number;
+  startup_timeout_ms: number;
+  shutdown_timeout_ms: number;
   stats_interval_cycle: number;
   log_level: LogLevel;
   log_file_dir: string;
@@ -81,6 +83,7 @@ export interface ClientConfig {
   interval: number;
   offset: number;
   depends: number[];
+  max_consecutive_faults: number;
   display_name: string;
   expected_duration_ms: number;
 }
@@ -90,6 +93,8 @@ export interface ClientConfig {
  */
 export const DEFAULT_SERVER_CONFIG: Readonly<ServerConfig> = Object.freeze({
   cycle_time_ms: 50,
+  startup_timeout_ms: 0,
+  shutdown_timeout_ms: 0,
   stats_interval_cycle: 0,
   log_level: DEFAULT_LOG_LEVEL,
   log_file_dir: '',
@@ -106,6 +111,7 @@ export const DEFAULT_CLIENT_CONFIG: Readonly<ClientConfig> = Object.freeze({
   interval: 1,
   offset: 0,
   depends: [],
+  max_consecutive_faults: 0,
   display_name: '',
   expected_duration_ms: 10,
 });
