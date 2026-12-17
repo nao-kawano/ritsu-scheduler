@@ -596,6 +596,7 @@ fn test_store_recompute_client_budget_immutable() {
         config,
         total_duration_us: 100_000,
         total_cycles: 0,
+        abort_events: Vec::new(),
         is_truncated: false,
         stats,
     };
@@ -669,6 +670,7 @@ fn test_store_get_anomaly_events_filtering_and_paging() {
         config,
         total_duration_us: 200_000,
         total_cycles: 0,
+        abort_events: Vec::new(),
         is_truncated: false,
         stats,
     };

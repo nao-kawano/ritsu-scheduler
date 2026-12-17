@@ -232,6 +232,28 @@ export interface AnomalyEventsPage {
 }
 
 /**
+ * Termination reason recorded in a `<STAT> ... ABORT` server log entry.
+ */
+export type AbortReason =
+  | 'cycle_limit_reached'
+  | 'shutdown'
+  | 'startup_timeout'
+  | 'fail_safe'
+  | 'shutdown_timeout'
+  | { unknown: string };
+
+/**
+ * System-wide session termination event parsed from a `<STAT> ... ABORT` log line.
+ */
+export interface AbortEvent {
+  log_line_no: number;
+  cycle: number;
+  time_us: number | null;
+  reason: AbortReason;
+  cid: number | null;
+}
+
+/**
  * Summary metadata returned by load_log IPC upon initial loading.
  */
 export interface LogSummary {
@@ -239,6 +261,7 @@ export interface LogSummary {
   total_duration_us: number;
   total_cycles: number;
   stats: LogStats;
+  abort_events: AbortEvent[];
   is_truncated: boolean;
 }
 

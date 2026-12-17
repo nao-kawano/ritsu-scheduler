@@ -24,11 +24,13 @@ import { computed } from 'vue';
 import { useConfig } from '../../composables/useConfig';
 import { useExecutionLog } from '../../composables/useExecutionLog';
 import { useStatsPanel } from '../../composables/useStatsPanel';
-import { formatCid, formatRatioAsPercent } from '../../utils/format';
+import { formatCid, formatRatioAsPercent, formatUsAsMs } from '../../utils/format';
 import {
   EMPTY_ANOMALY_EVENT_COUNTS,
+  formatAbortReasonLabel,
   getAnomalySeverity,
   getTotalAnomalyCount,
+  isAbnormalAbortReason,
   toAnomalyEventCounts
 } from '../../utils/stats';
 import {
@@ -52,7 +54,7 @@ const { activeTab, openSystem, openClient } = useStatsPanel();
 // Props & Emits
 
 const emit = defineEmits<{
-  (e: 'jump', timeUs: number, cid: number): void;
+  (e: 'jump', timeUs: number, cid?: number): void;
 }>();
 
 // -----------------------------------------------------------------------------
@@ -77,6 +79,7 @@ interface ClientHealthRow {
 
 const systemStats = computed(() => logSummaryAnalyzeMode.value?.stats.system ?? null);
 const clientStatsList = computed(() => logSummaryAnalyzeMode.value?.stats.clients ?? []);
+const abortEvents = computed(() => logSummaryAnalyzeMode.value?.abort_events ?? []);
 
 /**
  * Maps configured client IDs to their display names for the health summary list.
@@ -139,15 +142,34 @@ const clientHealthRows = computed<ClientHealthRow[]>(() => {
 // -----------------------------------------------------------------------------
 // Methods & Logic
 
-// (none)
+/**
+ * Formats an abort cycle number, converting pre-cycle negative indices to a clear label.
+ */
+const formatAbortCycle = (cycle: number): string => {
+  return cycle < 0 ? 'Before Cycle 0' : `Cycle #${cycle}`;
+};
+
+/**
+ * Formats an optional relative abort timestamp, returning "-" when origin time was not established.
+ */
+const formatAbortTime = (timeUs: number | null): string => {
+  return timeUs === null ? '-' : formatUsAsMs(timeUs);
+};
+
+/**
+ * Formats a trigger client ID with its configured display name when available.
+ */
+const formatAbortCidLabel = (cid: number): string => {
+  return formatCid(cid, cidToDisplayName.value.get(cid));
+};
 
 // -----------------------------------------------------------------------------
 // Event Handlers
 
 /**
- * Forwards timeline jump requests from the embedded anomaly events list.
+ * Forwards timeline jump requests from the termination card or anomaly events list.
  */
-const onJump = (timeUs: number, cid: number): void => {
+const onJump = (timeUs: number, cid?: number): void => {
   emit('jump', timeUs, cid);
 };
 
@@ -182,6 +204,46 @@ const onJump = (timeUs: number, cid: number): void => {
 
   <!-- Stats Tab -->
   <div v-else-if="activeTab === 'stats'" class="stats-scroll-body">
+    <!-- Session Termination -->
+    <section v-if="abortEvents.length > 0" class="stats-card">
+      <div class="stats-section-header">
+        <div class="stats-section-title">
+          <span>Session Termination</span>
+          <InfoTooltip title="Session Termination"
+            description="System-wide termination (<STAT> ABORT) events recorded during the session."
+            tip="Startup Timeout and pre-cycle Shutdown occur before Cycle 0, so timeline timestamps are unavailable." />
+        </div>
+        <span class="stats-subtext">{{ abortEvents.length }} {{ abortEvents.length === 1 ? 'event' : 'events' }}</span>
+      </div>
+
+      <div class="abort-event-list">
+        <div v-for="(evt, idx) in abortEvents" :key="`${evt.log_line_no}-${idx}`" class="abort-event-row">
+          <div class="abort-event-top">
+            <div class="abort-event-badges">
+              <span class="stats-event-badge"
+                :class="isAbnormalAbortReason(evt.reason) ? 'abort-badge-error' : 'abort-badge-neutral'">
+                {{ formatAbortReasonLabel(evt.reason) }}
+              </span>
+              <span v-if="evt.cid !== null" class="abort-cid-label" :title="formatAbortCidLabel(evt.cid)">
+                {{ formatAbortCidLabel(evt.cid) }}
+              </span>
+            </div>
+            <button v-if="evt.time_us !== null" type="button" class="stats-jump-btn"
+              @click="onJump(evt.time_us, evt.cid ?? undefined)">
+              Jump
+            </button>
+          </div>
+          <div class="abort-event-meta">
+            <span>{{ formatAbortCycle(evt.cycle) }}</span>
+            <span class="abort-meta-divider">|</span>
+            <span>{{ formatAbortTime(evt.time_us) }}</span>
+            <span class="abort-meta-divider">|</span>
+            <span>L{{ evt.log_line_no }}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Clean Cycle Rate -->
     <section class="stats-card">
       <div class="stats-section-header">
@@ -265,6 +327,12 @@ const onJump = (timeUs: number, cid: number): void => {
  * Layout & Containers
  * ----------------------------------------------------------------------------- */
 
+.abort-event-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .anomaly-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -280,6 +348,55 @@ const onJump = (timeUs: number, cid: number): void => {
 /* -----------------------------------------------------------------------------
  * Components & Elements
  * ----------------------------------------------------------------------------- */
+
+.abort-event-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border: var(--rt-border-main);
+  border-radius: var(--rt-radius-s);
+  background-color: var(--rt-color-bg);
+}
+
+.abort-event-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.abort-event-badges {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.abort-cid-label {
+  overflow: hidden;
+  font-family: var(--rt-font-mono);
+  font-size: var(--rt-font-xs);
+  font-weight: 600;
+  color: var(--rt-color-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.abort-event-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--rt-font-mono);
+  font-size: var(--rt-font-xs);
+  color: var(--rt-color-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.abort-meta-divider {
+  opacity: 0.5;
+}
 
 .anomaly-tile {
   display: flex;
@@ -385,6 +502,16 @@ const onJump = (timeUs: number, cid: number): void => {
 /* -----------------------------------------------------------------------------
  * States & Modifiers
  * ----------------------------------------------------------------------------- */
+
+.abort-badge-error {
+  background-color: var(--rt-color-error);
+  color: var(--rt-color-on-error);
+}
+
+.abort-badge-neutral {
+  background-color: var(--rt-color-event-exit);
+  color: var(--rt-color-on-event-exit);
+}
 
 .anomaly-tile:hover,
 .client-health-row:hover {

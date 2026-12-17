@@ -189,32 +189,52 @@ export function useStatsPanel() {
   // ---------------------------------------------------------------------------
   // Watchers & Reactive Triggers
 
-  // Register a single detached watcher to close incompatible targets across mode switches or log reloads
+  // Register detached watchers separated by source: mode switches vs. log reloads
   if (!panelWatcherScope) {
     panelWatcherScope = effectScope(true);
     panelWatcherScope.run(() => {
-      watch([mode, logSummaryAnalyzeMode], () => {
+      // Guard panel target compatibility when switching between Create and Analyze modes
+      watch(mode, newMode => {
         if (!isOpen.value || !target.value) {
           return;
         }
 
-        const currentTarget = target.value;
-        if (mode.value === 'Create') {
-          if (currentTarget.kind !== 'concurrency') {
+        if (newMode === 'Create') {
+          if (target.value.kind !== 'concurrency') {
             closePanel();
           }
           return;
         }
 
-        const summary = logSummaryAnalyzeMode.value;
-        if (!summary) {
+        if (!logSummaryAnalyzeMode.value) {
           closePanel();
+        }
+      });
+
+      // Transition panel state when a log is loaded, replaced, or cleared in Analyze mode
+      watch(logSummaryAnalyzeMode, newSummary => {
+        if (mode.value !== 'Analyze') {
           return;
         }
 
+        if (!newSummary) {
+          if (isOpen.value) {
+            closePanel();
+          }
+          return;
+        }
+
+        // Auto-open System Statistics on zero-cycle logs (e.g. StartupTimeout) instead of showing an empty timeline
+        if (newSummary.total_cycles === 0) {
+          openSystem('stats');
+          return;
+        }
+
+        const currentTarget = target.value;
         if (
-          currentTarget.kind === 'client' &&
-          !summary.stats.clients.some(c => c.cid === currentTarget.cid)
+          isOpen.value &&
+          currentTarget?.kind === 'client' &&
+          !newSummary.stats.clients.some(c => c.cid === currentTarget.cid)
         ) {
           closePanel();
         }

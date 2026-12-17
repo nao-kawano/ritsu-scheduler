@@ -862,6 +862,7 @@ function generateFullLogDataset(): FullLogDataset {
     total_duration_us: totalDurationUs,
     total_cycles: MOCK_PARAMS.total_cycles,
     stats,
+    abort_events: [],
     is_truncated: false
   };
 

@@ -15,7 +15,9 @@
 
 use super::*;
 
-use crate::types::{ExecutionStatus, InstantEventType};
+use crate::types::{
+    AbortEvent, AbortReason, ActualInstantEvent, ExecutionStatus, InstantEventType,
+};
 
 /* -------------------------------------------------------------------------- */
 /* Test Fixtures (Embedded Real Server Logs)                                  */
@@ -26,71 +28,344 @@ const LOG_LEAD_OVERRUN: &str =
     include_str!("../fixtures/logs/server_lead_overrun_cascaded_skip.log");
 const LOG_FOLLOW_OVERRUN: &str =
     include_str!("../fixtures/logs/server_follow_overrun_autonomous_skip.log");
+const LOG_FAILSAFE_STARTUP_TIMEOUT: &str =
+    include_str!("../fixtures/logs/server_failsafe_startup_timeout.log");
+const LOG_FAILSAFE_CONSECUTIVE_FAULTS: &str =
+    include_str!("../fixtures/logs/server_failsafe_consecutive_faults.log");
+const LOG_FAILSAFE_SHUTDOWN_TIMEOUT: &str =
+    include_str!("../fixtures/logs/server_failsafe_shutdown_timeout.log");
 
 /* -------------------------------------------------------------------------- */
-/* Minimal Synthetic Fixtures for Edge Cases                                  */
+/* Test Helpers                                                               */
 /* -------------------------------------------------------------------------- */
 
-/// Minimal synthetic log reproducing UDP retransmissions during startup and runtime.
-const SAMPLE_LOG_RETRANSMIT: &str = r#"2026/09/06 00:00:00.000000 [INFO ] main - <CONFIG> [server_config]
-2026/09/06 00:00:00.002000 [INFO ] main - <CONFIG> cycle_time_ms = 50
-2026/09/06 00:00:00.003000 [INFO ] main - <CONFIG> stats_interval_cycle = 0
-2026/09/06 00:00:00.003100 [INFO ] main - <CONFIG> [server_config.transport]
-2026/09/06 00:00:00.003200 [INFO ] main - <CONFIG> type = "udp"
-2026/09/06 00:00:00.003300 [INFO ] main - <CONFIG> addr = "127.0.0.1"
-2026/09/06 00:00:00.003400 [INFO ] main - <CONFIG> port = 7878
-2026/09/06 00:00:00.004000 [INFO ] main - <CONFIG> [[client_configs]]
-2026/09/06 00:00:00.005000 [INFO ] main - <CONFIG> client_id = 1
-2026/09/06 00:00:00.005500 [INFO ] main - <CONFIG> start_cycle = 0
-2026/09/06 00:00:00.006000 [INFO ] main - <CONFIG> display_name = "Camera"
-2026/09/06 00:00:00.007000 [INFO ] main - <CONFIG> interval = 1
-2026/09/06 00:00:00.008000 [INFO ] main - <CONFIG> offset = 0
-2026/09/06 00:00:00.009000 [INFO ] main - <CONFIG> depends = []
-2026/09/06 00:00:00.010000 [INFO ] main - <CONFIG> expected_duration_ms = 10
-2026/09/06 00:00:00.050000 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:001 MID:1 JOIN
-2026/09/06 00:00:00.051000 [WARN ] process_starting - <STAT> CYC:-00000000001 CID:001 MID:1 JOIN (Retransmit)
-2026/09/06 00:00:00.100000 [DEBUG] process_running - <STAT> CYC:000000000000 START
-2026/09/06 00:00:00.101000 [DEBUG] process_running - <STAT> CYC:000000000000 CID:001 MID:2 Ready -> Running (Cycle)
-2026/09/06 00:00:00.102000 [WARN ] process_running - <STAT> CYC:000000000000 CID:001 MID:2 Running -> Running (Retransmit)
-2026/09/06 00:00:00.111000 [DEBUG] process_running - <STAT> CYC:000000000000 CID:001 MID:2 Running -> Idle
-"#;
+/// Line count of `MINIMAL_CONFIG_HEADER` so synthetic tests can assert exact `log_line_no`.
+const MINIMAL_CONFIG_LINE_COUNT: u64 = 14;
 
-/// Minimal synthetic log exercising positive, negative, and zero cycle-to-cycle start jitter.
-const SAMPLE_LOG_SIGNED_JITTER: &str = r#"2026/09/06 00:00:00.000000 [INFO ] main - <CONFIG> [server_config]
-2026/09/06 00:00:00.002000 [INFO ] main - <CONFIG> cycle_time_ms = 50
-2026/09/06 00:00:00.003000 [INFO ] main - <CONFIG> stats_interval_cycle = 0
-2026/09/06 00:00:00.003100 [INFO ] main - <CONFIG> [server_config.transport]
-2026/09/06 00:00:00.003200 [INFO ] main - <CONFIG> type = "udp"
-2026/09/06 00:00:00.003300 [INFO ] main - <CONFIG> addr = "127.0.0.1"
-2026/09/06 00:00:00.003400 [INFO ] main - <CONFIG> port = 7878
-2026/09/06 00:00:00.004000 [INFO ] main - <CONFIG> [[client_configs]]
-2026/09/06 00:00:00.005000 [INFO ] main - <CONFIG> client_id = 1
-2026/09/06 00:00:00.006000 [INFO ] main - <CONFIG> start_cycle = 0
-2026/09/06 00:00:00.007000 [INFO ] main - <CONFIG> interval = 1
-2026/09/06 00:00:00.008000 [INFO ] main - <CONFIG> offset = 0
-2026/09/06 00:00:00.009000 [INFO ] main - <CONFIG> depends = []
-2026/09/06 00:00:00.010000 [INFO ] main - <CONFIG> expected_duration_ms = 10
-2026/09/06 00:00:00.100000 [DEBUG] process_running - <STAT> CYC:000000000000 START
-2026/09/06 00:00:00.150250 [DEBUG] process_running - <STAT> CYC:000000000001 START
-2026/09/06 00:00:00.199900 [DEBUG] process_running - <STAT> CYC:000000000002 START
-2026/09/06 00:00:00.249900 [DEBUG] process_running - <STAT> CYC:000000000003 START
-"#;
+/// Shared 14-line minimal embedded `<CONFIG>` header for synthetic edge-case logs.
+const MINIMAL_CONFIG_HEADER: &str = concat!(
+    "2026/09/06 00:00:00.000000 [INFO ] main - <CONFIG> [server_config]\n",
+    "2026/09/06 00:00:00.001000 [INFO ] main - <CONFIG> cycle_time_ms = 50\n",
+    "2026/09/06 00:00:00.002000 [INFO ] main - <CONFIG> stats_interval_cycle = 0\n",
+    "2026/09/06 00:00:00.003000 [INFO ] main - <CONFIG> [server_config.transport]\n",
+    "2026/09/06 00:00:00.004000 [INFO ] main - <CONFIG> type = \"udp\"\n",
+    "2026/09/06 00:00:00.005000 [INFO ] main - <CONFIG> addr = \"127.0.0.1\"\n",
+    "2026/09/06 00:00:00.006000 [INFO ] main - <CONFIG> port = 7878\n",
+    "2026/09/06 00:00:00.007000 [INFO ] main - <CONFIG> [[client_configs]]\n",
+    "2026/09/06 00:00:00.008000 [INFO ] main - <CONFIG> client_id = 1\n",
+    "2026/09/06 00:00:00.009000 [INFO ] main - <CONFIG> start_cycle = 0\n",
+    "2026/09/06 00:00:00.010000 [INFO ] main - <CONFIG> interval = 1\n",
+    "2026/09/06 00:00:00.011000 [INFO ] main - <CONFIG> offset = 0\n",
+    "2026/09/06 00:00:00.012000 [INFO ] main - <CONFIG> depends = []\n",
+    "2026/09/06 00:00:00.013000 [INFO ] main - <CONFIG> expected_duration_ms = 10\n",
+);
 
-/* -------------------------------------------------------------------------- */
-/* Test Cases                                                                 */
-/* -------------------------------------------------------------------------- */
+/// Builds a synthetic log string by prepending the shared minimal `<CONFIG>` header.
+fn build_synthetic_log(stat_lines: &str) -> String {
+    format!("{}{}", MINIMAL_CONFIG_HEADER, stat_lines)
+}
 
-/// Helper to parse log from an in-memory string for unit testing.
+/// Parses an in-memory log string for unit testing.
 fn parse_log_str(content: &str) -> Result<LogStore, String> {
     parse_log(content.as_bytes())
 }
 
-/// Validates complete parsing of a normal multi-client execution using real server log.
+/// Counts instant events matching a specific `InstantEventType`.
+fn count_events(events: &[ActualInstantEvent], event_type: InstantEventType) -> usize {
+    events.iter().filter(|e| e.event_type == event_type).count()
+}
+
+/* -------------------------------------------------------------------------- */
+/* API & Helper Unit Tests                                                    */
+/* -------------------------------------------------------------------------- */
+
+/// Validates unsigned and signed integer extraction, including negative cycles and missing keys.
+#[test]
+fn test_extract_field_unsigned_and_signed() {
+    assert_eq!(
+        extract_field::<u64>("CYC:000000000010 START", "CYC:"),
+        Some(10)
+    );
+    assert_eq!(
+        extract_field::<i64>("CYC:-00000000001 ABORT (Reason: StartupTimeout)", "CYC:"),
+        Some(-1)
+    );
+    assert_eq!(
+        extract_field::<u64>("CYC:-00000000001 ABORT (Reason: StartupTimeout)", "CYC:"),
+        None
+    );
+    assert_eq!(
+        extract_field::<u16>("CYC:000000000010 ABORT (Reason: FailSafe, CID:010)", "CID:"),
+        Some(10)
+    );
+    assert_eq!(extract_field::<i64>("CYC:- START", "CYC:"), None);
+    assert_eq!(extract_field::<u16>("CYC:000000000010 START", "CID:"), None);
+}
+
+/// Validates cycle-start/ABORT line classification and Reason parsing including forward-compatible fallback.
+#[test]
+fn test_is_abort_event_and_parse_abort_reason() {
+    assert!(is_cycle_start("CYC:000000000000 START"));
+    assert!(!is_cycle_start("CYC:-00000000001 ABORT (Reason: RESTART)"));
+    assert!(!is_cycle_start("CYC:000000000000 ABORT (Reason: START)"));
+    assert!(!is_cycle_start(
+        "CYC:-00000000001 [Manager] Starting -> Running"
+    ));
+    assert!(!is_cycle_start(
+        "CYC:000000000000 CID:010 MID:2 Ready -> Running (Cycle)"
+    ));
+
+    assert!(is_abort_event(
+        "CYC:-00000000001 ABORT (Reason: StartupTimeout)"
+    ));
+    assert!(is_abort_event(
+        "CYC:000000000010 ABORT (Reason: FailSafe, CID:010)"
+    ));
+    assert!(is_abort_event("CYC:-00000000001 ABORT (Reason: RESTART)"));
+    assert!(is_abort_event("CYC:000000000000 ABORT (Reason: START)"));
+    assert!(!is_abort_event("CYC:000000000000 START"));
+    assert!(!is_abort_event(
+        "CYC:000000000000 CID:010 MID:2 Ready -> Running (Cycle)"
+    ));
+
+    assert_eq!(
+        parse_abort_reason("CYC:000000000010 ABORT (Reason: CycleLimitReached)"),
+        AbortReason::CycleLimitReached
+    );
+    assert_eq!(
+        parse_abort_reason("CYC:-00000000001 ABORT (Reason: Shutdown)"),
+        AbortReason::Shutdown
+    );
+    assert_eq!(
+        parse_abort_reason("CYC:-00000000001 ABORT (Reason: StartupTimeout)"),
+        AbortReason::StartupTimeout
+    );
+    assert_eq!(
+        parse_abort_reason("CYC:000000000010 ABORT (Reason: FailSafe, CID:010)"),
+        AbortReason::FailSafe
+    );
+    assert_eq!(
+        parse_abort_reason("CYC:000000000004 ABORT (Reason: ShutdownTimeout)"),
+        AbortReason::ShutdownTimeout
+    );
+    assert_eq!(
+        parse_abort_reason("CYC:000000000000 ABORT (Reason: FutureReason, CID:001)"),
+        AbortReason::Unknown("FutureReason".to_string())
+    );
+    assert_eq!(
+        parse_abort_reason("CYC:000000000000 ABORT ()"),
+        AbortReason::Unknown(String::new())
+    );
+}
+
+/// Validates error reporting when configuration header is missing.
+#[test]
+fn test_parse_error_missing_config() {
+    let log_without_config =
+        "2026/09/06 00:01:24.752311 [DEBUG] process_running - <STAT> CYC:000000000000 START\n";
+    let result = parse_log_str(log_without_config);
+    assert!(result.is_err());
+    assert!(result.unwrap_err().contains("No <CONFIG> lines found"));
+}
+
+/// Validates error reporting when embedded server transport configuration is invalid.
+#[test]
+fn test_parse_error_invalid_server_config() {
+    let log_invalid_transport = r#"2026/09/06 00:00:00.000000 [INFO ] main - <CONFIG> [server_config]
+2026/09/06 00:00:00.001000 [INFO ] main - <CONFIG> cycle_time_ms = 50
+2026/09/06 00:00:00.002000 [INFO ] main - <CONFIG> stats_interval_cycle = 0
+2026/09/06 00:00:00.003000 [INFO ] main - <CONFIG> [server_config.transport]
+2026/09/06 00:00:00.004000 [INFO ] main - <CONFIG> type = "udp"
+2026/09/06 00:00:00.005000 [INFO ] main - <CONFIG> addr = "invalid-ip"
+2026/09/06 00:00:00.006000 [INFO ] main - <CONFIG> port = 0
+2026/09/06 00:00:00.007000 [INFO ] main - <CONFIG> [[client_configs]]
+2026/09/06 00:00:00.008000 [INFO ] main - <CONFIG> client_id = 1
+2026/09/06 00:00:00.009000 [INFO ] main - <CONFIG> start_cycle = 0
+2026/09/06 00:00:00.010000 [INFO ] main - <CONFIG> interval = 1
+2026/09/06 00:00:00.011000 [INFO ] main - <CONFIG> offset = 0
+2026/09/06 00:00:00.012000 [INFO ] main - <CONFIG> depends = []
+2026/09/06 00:00:00.013000 [INFO ] main - <CONFIG> expected_duration_ms = 10
+2026/09/06 00:00:00.100000 [DEBUG] process_running - <STAT> CYC:000000000000 START
+"#;
+    let result = parse_log_str(log_invalid_transport);
+    let err = result.expect_err("Expected invalid embedded server config to fail");
+    assert!(err.contains("[ServerConfig]"));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Synthetic Edge-Case Scenario Tests                                         */
+/* -------------------------------------------------------------------------- */
+
+/// Validates positive, negative, and zero cycle-to-cycle start jitter calculation and summary bounds.
+#[test]
+fn test_parse_cycle_jitter_positive_and_negative() {
+    let log = build_synthetic_log(
+        "2026/09/06 00:00:00.100000 [DEBUG] process_running - <STAT> CYC:000000000000 START\n\
+         2026/09/06 00:00:00.150250 [DEBUG] process_running - <STAT> CYC:000000000001 START\n\
+         2026/09/06 00:00:00.199900 [DEBUG] process_running - <STAT> CYC:000000000002 START\n\
+         2026/09/06 00:00:00.249900 [DEBUG] process_running - <STAT> CYC:000000000003 START\n",
+    );
+    let store = parse_log_str(&log).expect("Failed to parse signed jitter synthetic log");
+
+    assert_eq!(store.cycles.len(), 4);
+    assert_eq!(store.cycles[0].start_us, 0);
+    assert_eq!(store.cycles[0].start_jitter_us, 0);
+    assert_eq!(store.cycles[1].start_us, 50_250);
+    assert_eq!(store.cycles[1].start_jitter_us, 250);
+    assert_eq!(store.cycles[2].start_us, 99_900);
+    assert_eq!(store.cycles[2].start_jitter_us, -350);
+    assert_eq!(store.cycles[3].start_us, 149_900);
+    assert_eq!(store.cycles[3].start_jitter_us, 0);
+
+    let jitter = store
+        .summary
+        .stats
+        .jitter
+        .as_ref()
+        .expect("jitter stats should exist");
+    assert_eq!(jitter.min_us, -350);
+    assert_eq!(jitter.max_us, 250);
+}
+
+/// Validates suppression of duplicate executions upon UDP retransmission.
+#[test]
+fn test_parse_retransmission_guard() {
+    let log = build_synthetic_log(
+        "2026/09/06 00:00:00.050000 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:001 MID:1 JOIN\n\
+         2026/09/06 00:00:00.051000 [WARN ] process_starting - <STAT> CYC:-00000000001 CID:001 MID:1 JOIN (Retransmit)\n\
+         2026/09/06 00:00:00.100000 [DEBUG] process_running - <STAT> CYC:000000000000 START\n\
+         2026/09/06 00:00:00.101000 [DEBUG] process_running - <STAT> CYC:000000000000 CID:001 MID:2 Ready -> Running (Cycle)\n\
+         2026/09/06 00:00:00.102000 [WARN ] process_running - <STAT> CYC:000000000000 CID:001 MID:2 Running -> Running (Retransmit)\n\
+         2026/09/06 00:00:00.111000 [DEBUG] process_running - <STAT> CYC:000000000000 CID:001 MID:2 Running -> Idle\n",
+    );
+    let store = parse_log_str(&log).expect("Failed to parse retransmit synthetic log");
+
+    let events = store
+        .instant_events_by_cid
+        .get(&1)
+        .expect("Events for CID 1 not found");
+
+    // Startup JOIN and JOIN (Retransmit) prior to Cycle 0 START must be ignored.
+    // In-cycle Retransmit event must be captured with its cycle number.
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].event_type, InstantEventType::Retransmit);
+    assert_eq!(events[0].cycle, 0);
+    assert_eq!(events[0].time_us, 2_000);
+
+    // Retransmit log must not generate duplicate execution bars.
+    let execs = store
+        .executions_by_cid
+        .get(&1)
+        .expect("Executions for CID 1 not found");
+    assert_eq!(execs.len(), 1);
+    assert_eq!(execs[0].status, ExecutionStatus::Normal);
+}
+
+/// Validates Shutdown ABORT parsing during both Starting (pre-origin) and Running phases.
+#[test]
+fn test_parse_abort_shutdown_starting_and_running() {
+    let log_starting_shutdown = build_synthetic_log(
+        "2026/09/06 00:00:00.250000 [INFO ] process - <STAT> CYC:-00000000001 ABORT (Reason: Shutdown)\n",
+    );
+    let store_starting =
+        parse_log_str(&log_starting_shutdown).expect("Failed to parse Starting shutdown log");
+    assert_eq!(store_starting.summary.total_cycles, 0);
+    assert_eq!(
+        store_starting.summary.abort_events,
+        vec![AbortEvent {
+            log_line_no: MINIMAL_CONFIG_LINE_COUNT + 1,
+            cycle: -1,
+            time_us: None,
+            reason: AbortReason::Shutdown,
+            cid: None,
+        }]
+    );
+
+    let log_running_shutdown = build_synthetic_log(
+        "2026/09/06 00:00:00.100000 [DEBUG] process_running - <STAT> CYC:000000000000 START\n\
+         2026/09/06 00:00:00.150000 [DEBUG] process_running - <STAT> CYC:000000000001 START\n\
+         2026/09/06 00:00:00.175000 [INFO ] process - <STAT> CYC:000000000001 ABORT (Reason: Shutdown)\n",
+    );
+    let store_running =
+        parse_log_str(&log_running_shutdown).expect("Failed to parse Running shutdown log");
+    assert_eq!(store_running.summary.total_cycles, 2);
+    assert_eq!(
+        store_running.summary.abort_events,
+        vec![AbortEvent {
+            log_line_no: MINIMAL_CONFIG_LINE_COUNT + 3,
+            cycle: 1,
+            time_us: Some(75_000),
+            reason: AbortReason::Shutdown,
+            cid: None,
+        }]
+    );
+}
+
+/// Validates CycleLimitReached and forward-compatible Unknown ABORT reason parsing.
+#[test]
+fn test_parse_abort_cycle_limit_and_unknown_reason() {
+    let log_mixed_reasons = build_synthetic_log(
+        "2026/09/06 00:00:00.100000 [DEBUG] process_running - <STAT> CYC:000000000000 START\n\
+         2026/09/06 00:00:00.120000 [WARN ] process_running - <STAT> CYC:000000000000 ABORT (Reason: CycleLimitReached)\n\
+         2026/09/06 00:00:00.140000 [WARN ] process_running - <STAT> CYC:000000000000 ABORT (Reason: FutureReason, CID:001)\n\
+         2026/09/06 00:00:00.160000 [WARN ] process_running - <STAT> CYC:000000000000 ABORT (Reason: RESTART, CID:001)\n",
+    );
+    let store = parse_log_str(&log_mixed_reasons)
+        .expect("Failed to parse CycleLimitReached and Unknown abort reasons");
+    assert_eq!(store.cycles.len(), 1);
+    assert_eq!(
+        store.summary.abort_events,
+        vec![
+            AbortEvent {
+                log_line_no: MINIMAL_CONFIG_LINE_COUNT + 2,
+                cycle: 0,
+                time_us: Some(20_000),
+                reason: AbortReason::CycleLimitReached,
+                cid: None,
+            },
+            AbortEvent {
+                log_line_no: MINIMAL_CONFIG_LINE_COUNT + 3,
+                cycle: 0,
+                time_us: Some(40_000),
+                reason: AbortReason::Unknown("FutureReason".to_string()),
+                cid: Some(1),
+            },
+            AbortEvent {
+                log_line_no: MINIMAL_CONFIG_LINE_COUNT + 4,
+                cycle: 0,
+                time_us: Some(60_000),
+                reason: AbortReason::Unknown("RESTART".to_string()),
+                cid: Some(1),
+            },
+        ]
+    );
+}
+
+/// Validates graceful closing of in-flight execution when log ends abruptly.
+#[test]
+fn test_parse_truncated_log_safety() {
+    // Slice real log up to line 61:
+    // Line 60 is CYC:0 START, Line 61 is CID:010 Ready -> Running (task start).
+    // Truncating at line 61 leaves CID 10 in-flight (before Line 62: Running -> Idle).
+    let truncated_log: String = LOG_NORMAL.lines().take(61).collect::<Vec<_>>().join("\n");
+    let store = parse_log_str(&truncated_log).expect("Should safely handle truncated log");
+
+    let execs_cid10 = store.executions_by_cid.get(&10).expect("CID 10 not found");
+    assert_eq!(execs_cid10.len(), 1);
+    assert_eq!(execs_cid10[0].log_line_no_end, None);
+    assert_eq!(execs_cid10[0].status, ExecutionStatus::Normal);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Real Server Log Scenario Tests                                             */
+/* -------------------------------------------------------------------------- */
+
+/// Validates complete parsing and legacy `<CONFIG>` compatibility using a real normal server log.
 #[test]
 fn test_parse_real_log_normal() {
     let store = parse_log_str(LOG_NORMAL).expect("Failed to parse real normal log");
 
-    // Verify configuration and summary metadata
+    // Verify configuration, backward compatibility defaults, and summary metadata
     assert_eq!(
         store.summary.config.server_config.transport,
         rt_config::TransportConfig::Udp {
@@ -99,7 +374,18 @@ fn test_parse_real_log_normal() {
         }
     );
     assert_eq!(store.summary.config.server_config.cycle_time_ms, 50);
+    assert_eq!(store.summary.config.server_config.startup_timeout_ms, 0);
+    assert_eq!(store.summary.config.server_config.shutdown_timeout_ms, 0);
     assert_eq!(store.summary.config.client_configs.len(), 3);
+    assert!(
+        store
+            .summary
+            .config
+            .client_configs
+            .iter()
+            .all(|c| c.max_consecutive_faults == 0)
+    );
+    assert!(store.summary.abort_events.is_empty());
     assert_eq!(store.summary.total_cycles, 9); // CYC: 0 to 8
     assert!(!store.summary.is_truncated);
     assert!(store.summary.total_duration_us > 400_000);
@@ -112,15 +398,15 @@ fn test_parse_real_log_normal() {
     assert_eq!(cycles[0].start_jitter_us, 0);
 
     assert_eq!(cycles[1].cycle, 1);
-    assert_eq!(cycles[1].start_us, 50_350);
-    assert_eq!(cycles[1].start_jitter_us, 350);
+    assert_eq!(cycles[1].start_us, 50_300);
+    assert_eq!(cycles[1].start_jitter_us, 300);
 
     // Verify task executions by client ID
     // CID 10 (cycle: 2, offset: 0) runs in even cycles (0, 2, 4, 6, 8)
     let execs_cid10 = store.executions_by_cid.get(&10).expect("CID 10 not found");
     assert_eq!(execs_cid10.len(), 5);
-    assert_eq!(execs_cid10[0].start_us, 571);
-    assert_eq!(execs_cid10[0].duration_us, 10_913);
+    assert_eq!(execs_cid10[0].start_us, 84);
+    assert_eq!(execs_cid10[0].duration_us, 10_813);
     for exec in execs_cid10 {
         assert_eq!(exec.status, ExecutionStatus::Normal);
         assert!(exec.duration_us >= 10_000);
@@ -130,8 +416,8 @@ fn test_parse_real_log_normal() {
     // CID 11 (cycle: 2, offset: 0, depends: [10]) runs after CID 10 in even cycles
     let execs_cid11 = store.executions_by_cid.get(&11).expect("CID 11 not found");
     assert_eq!(execs_cid11.len(), 5);
-    assert_eq!(execs_cid11[0].start_us, 11_689);
-    assert_eq!(execs_cid11[0].duration_us, 11_338);
+    assert_eq!(execs_cid11[0].start_us, 11_015);
+    assert_eq!(execs_cid11[0].duration_us, 10_610);
     for exec in execs_cid11 {
         assert_eq!(exec.status, ExecutionStatus::Normal);
         assert!(exec.duration_us >= 10_000);
@@ -155,28 +441,18 @@ fn test_parse_real_log_normal() {
             .get(&cid)
             .unwrap_or_else(|| panic!("Events for CID {} not found", cid));
         assert_eq!(evts.len(), 5);
-        assert_eq!(
-            evts.iter()
-                .filter(|e| e.event_type == InstantEventType::Ready)
-                .count(),
-            4
-        );
-        assert_eq!(
-            evts.iter()
-                .filter(|e| e.event_type == InstantEventType::Exit)
-                .count(),
-            1
-        );
+        assert_eq!(count_events(evts, InstantEventType::Ready), 4);
+        assert_eq!(count_events(evts, InstantEventType::Exit), 1);
     }
 
     // Verify concurrency metrics preserve sub-millisecond transitions
     assert!(!store.metrics.is_empty());
     assert!(store.summary.stats.concurrency.peak_concurrency >= 1);
-    assert_eq!(store.metrics[0].time_us, 571);
+    assert_eq!(store.metrics[0].time_us, 84);
     assert_eq!(store.metrics[0].running_count, 1);
-    assert_eq!(store.metrics[1].time_us, 11_484);
+    assert_eq!(store.metrics[1].time_us, 10_897);
     assert_eq!(store.metrics[1].running_count, 0);
-    assert_eq!(store.metrics[2].time_us, 11_689);
+    assert_eq!(store.metrics[2].time_us, 11_015);
     assert_eq!(store.metrics[2].running_count, 1);
     assert_eq!(store.metrics.last().unwrap().running_count, 0);
 }
@@ -198,16 +474,8 @@ fn test_parse_real_log_overrun_and_cascaded_skip() {
         .instant_events_by_cid
         .get(&10)
         .expect("Events for CID 10 not found");
-    let overrun_count = evts_cid10
-        .iter()
-        .filter(|e| e.event_type == InstantEventType::Overrun)
-        .count();
-    let late_count = evts_cid10
-        .iter()
-        .filter(|e| e.event_type == InstantEventType::Late)
-        .count();
-    assert_eq!(overrun_count, 3); // Overrun detected in cycles 2, 6, and 10
-    assert_eq!(late_count, 3); // Late completion recorded in cycles 2, 6, and 10
+    assert_eq!(count_events(evts_cid10, InstantEventType::Overrun), 3);
+    assert_eq!(count_events(evts_cid10, InstantEventType::Late), 3);
     let overrun_cycles: Vec<u64> = evts_cid10
         .iter()
         .filter(|e| e.event_type == InstantEventType::Overrun)
@@ -250,27 +518,15 @@ fn test_parse_real_log_follow_overrun_and_lead_skip() {
         .instant_events_by_cid
         .get(&11)
         .expect("Events for CID 11 not found");
-    let ov_evts = evts_cid11
-        .iter()
-        .filter(|e| e.event_type == InstantEventType::Overrun)
-        .count();
-    let late_evts = evts_cid11
-        .iter()
-        .filter(|e| e.event_type == InstantEventType::Late)
-        .count();
-    assert_eq!(ov_evts, 2); // Overrun events in cycles 2 and 6
-    assert_eq!(late_evts, 2); // Late recovery events in cycles 2 and 6
+    assert_eq!(count_events(evts_cid11, InstantEventType::Overrun), 2);
+    assert_eq!(count_events(evts_cid11, InstantEventType::Late), 2);
 
     // Verify autonomous skip on next cycle's leading task CID 10 (blocked in cycles 2 and 6)
     let evts_cid10 = store
         .instant_events_by_cid
         .get(&10)
         .expect("Events for CID 10 not found");
-    let skip_count = evts_cid10
-        .iter()
-        .filter(|e| e.event_type == InstantEventType::Skip)
-        .count();
-    assert_eq!(skip_count, 2); // Skipped in cycle 2 and 6
+    assert_eq!(count_events(evts_cid10, InstantEventType::Skip), 2);
 
     // CID 10 executed in cycles 0, 4, 8 and was skipped in cycles 2, 6
     let execs_cid10 = store.executions_by_cid.get(&10).expect("CID 10 not found");
@@ -281,104 +537,113 @@ fn test_parse_real_log_follow_overrun_and_lead_skip() {
     }
 }
 
-/// Validates suppression of duplicate executions upon UDP retransmission.
+/// Validates zero-cycle StartupTimeout parsing using a real fail-safe server log.
 #[test]
-fn test_parse_retransmission_guard() {
-    let store =
-        parse_log_str(SAMPLE_LOG_RETRANSMIT).expect("Failed to parse retransmit synthetic log");
+fn test_parse_real_log_failsafe_startup_timeout() {
+    let store = parse_log_str(LOG_FAILSAFE_STARTUP_TIMEOUT)
+        .expect("Failed to parse real startup timeout log");
 
-    let events = store
+    assert_eq!(store.summary.config.server_config.startup_timeout_ms, 1500);
+    assert_eq!(store.summary.config.server_config.shutdown_timeout_ms, 2000);
+    assert_eq!(store.summary.total_cycles, 0);
+    assert_eq!(store.summary.total_duration_us, 0);
+    assert!(store.cycles.is_empty());
+
+    assert_eq!(
+        store.summary.abort_events,
+        vec![AbortEvent {
+            log_line_no: 53,
+            cycle: -1,
+            time_us: None,
+            reason: AbortReason::StartupTimeout,
+            cid: None,
+        }]
+    );
+
+    for cid in [10, 11, 20] {
+        assert!(store.executions_by_cid.get(&cid).unwrap().is_empty());
+        assert!(store.instant_events_by_cid.get(&cid).unwrap().is_empty());
+    }
+}
+
+/// Validates consecutive-fault FailSafe abort parsing and CID non-misclassification on real log.
+#[test]
+fn test_parse_real_log_failsafe_consecutive_faults() {
+    let store = parse_log_str(LOG_FAILSAFE_CONSECUTIVE_FAULTS)
+        .expect("Failed to parse real consecutive faults log");
+
+    assert_eq!(store.summary.config.server_config.startup_timeout_ms, 5000);
+    assert_eq!(store.summary.config.server_config.shutdown_timeout_ms, 2000);
+    assert_eq!(
+        store.summary.config.client_configs[0].max_consecutive_faults,
+        3
+    );
+    assert_eq!(store.summary.total_cycles, 11); // CYC: 0 to 10
+
+    assert_eq!(
+        store.summary.abort_events,
+        vec![AbortEvent {
+            log_line_no: 109,
+            cycle: 10,
+            time_us: Some(503_783),
+            reason: AbortReason::FailSafe,
+            cid: Some(10),
+        }]
+    );
+
+    // Ensure ABORT (Reason: FailSafe, CID:010) was not misclassified as a client stat event.
+    let evts_cid10 = store
         .instant_events_by_cid
-        .get(&1)
-        .expect("Events for CID 1 not found");
+        .get(&10)
+        .expect("Events for CID 10 not found");
+    assert_eq!(evts_cid10.len(), 10);
+    assert_eq!(count_events(evts_cid10, InstantEventType::Error), 0);
+    assert_eq!(count_events(evts_cid10, InstantEventType::Overrun), 3);
+    assert_eq!(count_events(evts_cid10, InstantEventType::Late), 2);
+    assert_eq!(count_events(evts_cid10, InstantEventType::Ready), 4);
+    assert_eq!(count_events(evts_cid10, InstantEventType::Exit), 1);
+}
 
-    // Startup JOIN and JOIN (Retransmit) prior to Cycle 0 START must be ignored.
-    // In-cycle Retransmit event must be captured with its cycle number.
-    assert_eq!(events.len(), 1);
-    assert_eq!(events[0].event_type, InstantEventType::Retransmit);
-    assert_eq!(events[0].cycle, 0);
-    assert_eq!(events[0].time_us, 2_000);
+/// Validates multiple ABORT entries (FailSafe -> ShutdownTimeout) and duration extension on real log.
+#[test]
+fn test_parse_real_log_failsafe_shutdown_timeout() {
+    let store = parse_log_str(LOG_FAILSAFE_SHUTDOWN_TIMEOUT)
+        .expect("Failed to parse real shutdown timeout log");
 
-    // Retransmit log must not generate duplicate execution bars.
-    let execs = store
+    assert_eq!(store.summary.config.server_config.shutdown_timeout_ms, 500);
+    assert_eq!(
+        store.summary.config.client_configs[0].max_consecutive_faults,
+        2
+    );
+    assert_eq!(store.summary.total_cycles, 5); // CYC: 0 to 4
+    assert_eq!(store.summary.total_duration_us, 705_088);
+
+    assert_eq!(
+        store.summary.abort_events,
+        vec![
+            AbortEvent {
+                log_line_no: 82,
+                cycle: 4,
+                time_us: Some(201_841),
+                reason: AbortReason::FailSafe,
+                cid: Some(10),
+            },
+            AbortEvent {
+                log_line_no: 93,
+                cycle: 4,
+                time_us: Some(705_088),
+                reason: AbortReason::ShutdownTimeout,
+                cid: None,
+            },
+        ]
+    );
+
+    // CID 10 remained blocked until ShutdownTimeout, leaving 1 incomplete Overrun execution.
+    let execs_cid10 = store
         .executions_by_cid
-        .get(&1)
-        .expect("Executions for CID 1 not found");
-    assert_eq!(execs.len(), 1);
-    assert_eq!(execs[0].status, ExecutionStatus::Normal);
-}
-
-/// Validates error reporting when configuration header is missing.
-#[test]
-fn test_parse_error_missing_config() {
-    let log_without_config =
-        "2026/09/06 00:01:24.752311 [DEBUG] process_running - <STAT> CYC:000000000000 START\n";
-    let result = parse_log_str(log_without_config);
-    assert!(result.is_err());
-    assert!(result.unwrap_err().contains("No <CONFIG> lines found"));
-}
-
-/// Validates graceful closing of in-flight execution when log ends abruptly.
-#[test]
-fn test_parse_truncated_log_safety() {
-    // Slice real log up to line 56:
-    // Line 55 is CYC:0 START, Line 56 is CID:010 Ready -> Running (task start).
-    // Truncating at line 56 leaves CID 10 in-flight (before Line 57: Running -> Idle).
-    let truncated_log: String = LOG_NORMAL.lines().take(56).collect::<Vec<_>>().join("\n");
-    let store = parse_log_str(&truncated_log).expect("Should safely handle truncated log");
-
-    let execs_cid10 = store.executions_by_cid.get(&10).expect("CID 10 not found");
+        .get(&10)
+        .expect("Executions for CID 10 not found");
     assert_eq!(execs_cid10.len(), 1);
+    assert_eq!(execs_cid10[0].status, ExecutionStatus::Overrun);
     assert_eq!(execs_cid10[0].log_line_no_end, None);
-    assert_eq!(execs_cid10[0].status, ExecutionStatus::Normal);
-}
-
-/// Validates positive, negative, and zero cycle-to-cycle start jitter calculation and summary bounds.
-#[test]
-fn test_parse_cycle_jitter_positive_and_negative() {
-    let store = parse_log_str(SAMPLE_LOG_SIGNED_JITTER)
-        .expect("Failed to parse signed jitter synthetic log");
-
-    assert_eq!(store.cycles.len(), 4);
-    assert_eq!(store.cycles[0].start_us, 0);
-    assert_eq!(store.cycles[0].start_jitter_us, 0);
-    assert_eq!(store.cycles[1].start_us, 50_250);
-    assert_eq!(store.cycles[1].start_jitter_us, 250);
-    assert_eq!(store.cycles[2].start_us, 99_900);
-    assert_eq!(store.cycles[2].start_jitter_us, -350);
-    assert_eq!(store.cycles[3].start_us, 149_900);
-    assert_eq!(store.cycles[3].start_jitter_us, 0);
-
-    let jitter = store
-        .summary
-        .stats
-        .jitter
-        .as_ref()
-        .expect("jitter stats should exist");
-    assert_eq!(jitter.min_us, -350);
-    assert_eq!(jitter.max_us, 250);
-}
-
-/// Validates error reporting when embedded server transport configuration is invalid.
-#[test]
-fn test_parse_error_invalid_server_config() {
-    let log_invalid_transport = r#"2026/09/06 00:00:00.000000 [INFO ] main - <CONFIG> [server_config]
-2026/09/06 00:00:00.001000 [INFO ] main - <CONFIG> cycle_time_ms = 50
-2026/09/06 00:00:00.002000 [INFO ] main - <CONFIG> stats_interval_cycle = 0
-2026/09/06 00:00:00.003000 [INFO ] main - <CONFIG> [server_config.transport]
-2026/09/06 00:00:00.004000 [INFO ] main - <CONFIG> type = "udp"
-2026/09/06 00:00:00.005000 [INFO ] main - <CONFIG> addr = "invalid-ip"
-2026/09/06 00:00:00.006000 [INFO ] main - <CONFIG> port = 0
-2026/09/06 00:00:00.007000 [INFO ] main - <CONFIG> [[client_configs]]
-2026/09/06 00:00:00.008000 [INFO ] main - <CONFIG> client_id = 1
-2026/09/06 00:00:00.009000 [INFO ] main - <CONFIG> start_cycle = 0
-2026/09/06 00:00:00.010000 [INFO ] main - <CONFIG> interval = 1
-2026/09/06 00:00:00.011000 [INFO ] main - <CONFIG> offset = 0
-2026/09/06 00:00:00.012000 [INFO ] main - <CONFIG> depends = []
-2026/09/06 00:00:00.013000 [INFO ] main - <CONFIG> expected_duration_ms = 10
-2026/09/06 00:00:00.100000 [DEBUG] process_running - <STAT> CYC:000000000000 START
-"#;
-    let result = parse_log_str(log_invalid_transport);
-    let err = result.expect_err("Expected invalid embedded server config to fail");
-    assert!(err.contains("[ServerConfig]"));
 }

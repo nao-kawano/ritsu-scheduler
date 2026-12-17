@@ -66,6 +66,18 @@ impl InstantEventType {
     }
 }
 
+/// Termination reason recorded in a `<STAT> ... ABORT` server log entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AbortReason {
+    CycleLimitReached,
+    Shutdown,
+    StartupTimeout,
+    FailSafe,
+    ShutdownTimeout,
+    Unknown(String),
+}
+
 /* -------------------------------------------------------------------------- */
 // Statistics & Analysis IPC Data Structures
 /* -------------------------------------------------------------------------- */
@@ -350,6 +362,17 @@ pub struct ActualCycle {
     pub start_jitter_us: i64,
 }
 
+/// System-wide session termination event parsed from a `<STAT> ... ABORT` log line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct AbortEvent {
+    pub log_line_no: u64,
+    pub cycle: i64,
+    pub time_us: Option<u64>,
+    pub reason: AbortReason,
+    pub cid: Option<u16>,
+}
+
 /// Summary metadata returned by load_log IPC upon initial loading.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -358,6 +381,7 @@ pub struct LogSummary {
     pub total_duration_us: u64,
     pub total_cycles: u64,
     pub stats: LogStats,
+    pub abort_events: Vec<AbortEvent>,
     pub is_truncated: bool,
 }
 
