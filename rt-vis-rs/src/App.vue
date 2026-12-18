@@ -679,20 +679,32 @@ body.is-dragging-resize * {
   background-clip: content-box;
 }
 
+::-webkit-scrollbar-corner {
+  background: var(--rt-color-surface-header);
+}
+
 /* Utilities to hide scrollbars and remove their gutter space */
 .sb-hide-all::-webkit-scrollbar {
   display: none;
+}
+
+.sb-hide-h::-webkit-scrollbar {
+  height: 0;
 }
 
 .sb-hide-h::-webkit-scrollbar:horizontal {
   display: none;
 }
 
+.sb-hide-v::-webkit-scrollbar {
+  width: 0;
+}
+
 .sb-hide-v::-webkit-scrollbar:vertical {
   display: none;
 }
 
-/* Utility to compensate for a missing vertical scrollbar gutter */
+/* Utility applied to a non-scrolling wrapper to compensate for a missing vertical scrollbar gutter */
 .sb-pad-v {
   padding-right: var(--sb-size) !important;
 }

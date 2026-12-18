@@ -176,34 +176,38 @@ defineExpose({
 <template>
   <main class="metrics-pane" :key="configCreateMode.sessionId">
     <!-- Time Header (Cycle and ms markers, synced across panes) -->
-    <div class="timeline-header sb-hide-all sb-pad-v" ref="headerScrollEl">
-      <div class="time-axis" :style="{ width: totalWidth + 'px' }">
-        <div v-for="n in totalCycles" :key="n" class="time-tick" :style="{ width: gridInfo.majorPx + 'px' }">
-          <span class="cycle-label">Cycle {{ n - 1 }}</span>
-          <span class="time-label">{{ formatUsAsMsInt((n - 1) * cycleTimeUs) }}</span>
+    <div class="timeline-header sb-pad-v">
+      <div class="timeline-header-scroll sb-hide-all" ref="headerScrollEl">
+        <div class="time-axis" :style="{ width: totalWidth + 'px' }">
+          <div v-for="n in totalCycles" :key="n" class="time-tick" :style="{ width: gridInfo.majorPx + 'px' }">
+            <span class="cycle-label">Cycle {{ n - 1 }}</span>
+            <span class="time-label">{{ formatUsAsMsInt((n - 1) * cycleTimeUs) }}</span>
+          </div>
         </div>
       </div>
     </div>
 
     <!-- Scrollable Content Area -->
-    <div class="scroll-area metrics-scroll sb-hide-v sb-pad-v" ref="contentScrollEl">
-      <div class="metrics-content" :style="{
-        width: totalWidth + 'px',
-        backgroundSize: `${gridInfo.majorPx}px 100%, ${gridInfo.minorPx}px 100%`
-      }">
-        <!-- Row 1: Concurrent Clients Area Chart -->
-        <div class="metrics-row" :class="{ 'info-row': plannedMetricsCreateMode.length === 0 }">
-          <svg v-if="plannedMetricsCreateMode.length > 0" class="metrics-svg" :width="totalWidth"
-            :height="METRICS_HEIGHT">
-            <path :d="areaPath" class="planned-clients-area" />
-            <path :d="linePath" class="planned-clients-line" />
-          </svg>
-          <div v-else class="placeholder-text">No simulation data available</div>
-        </div>
+    <div class="metrics sb-pad-v">
+      <div class="metrics-scroll sb-hide-v" ref="contentScrollEl">
+        <div class="metrics-content" :style="{
+          width: totalWidth + 'px',
+          backgroundSize: `${gridInfo.majorPx}px 100%, ${gridInfo.minorPx}px 100%`
+        }">
+          <!-- Row 1: Concurrent Clients Area Chart -->
+          <div class="metrics-row" :class="{ 'info-row': plannedMetricsCreateMode.length === 0 }">
+            <svg v-if="plannedMetricsCreateMode.length > 0" class="metrics-svg" :width="totalWidth"
+              :height="METRICS_HEIGHT">
+              <path :d="areaPath" class="planned-clients-area" />
+              <path :d="linePath" class="planned-clients-line" />
+            </svg>
+            <div v-else class="placeholder-text">No simulation data available</div>
+          </div>
 
-        <!-- Row 2: Cycle Jitter (Placeholder for Analyze Mode) -->
-        <div class="metrics-row info-row">
-          <div class="placeholder-text">Cycle Jitter Line Chart (Analyze Mode Only)</div>
+          <!-- Row 2: Cycle Jitter (Placeholder for Analyze Mode) -->
+          <div class="metrics-row info-row">
+            <div class="placeholder-text">Cycle Jitter Line Chart (Analyze Mode Only)</div>
+          </div>
         </div>
       </div>
     </div>
@@ -238,6 +242,12 @@ defineExpose({
   border-bottom: var(--rt-border-main);
 }
 
+.timeline-header-scroll {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
 .time-axis {
   display: flex;
   height: 100%;
@@ -267,10 +277,11 @@ defineExpose({
 
 /* --- Content Section --- */
 
-.scroll-area {
+.metrics {
   flex: 1;
   min-width: 0;
   min-height: 0;
+  background-color: var(--rt-color-surface-header);
 }
 
 .metrics-scroll {
@@ -279,6 +290,7 @@ defineExpose({
   overflow-x: scroll;
   overflow-y: hidden;
   overscroll-behavior: none;
+  background-color: var(--rt-color-surface);
 }
 
 .metrics-content {

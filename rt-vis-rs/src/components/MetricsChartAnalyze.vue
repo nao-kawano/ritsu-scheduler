@@ -759,46 +759,50 @@ defineExpose({
 <template>
   <main class="metrics-pane" :key="activeConfig.sessionId">
     <!-- Time Header Section (Cycle and time markers in Canvas overlay) -->
-    <div class="timeline-header sb-hide-all sb-pad-v" ref="headerScrollEl">
-      <div class="header-content" :style="{ width: totalWidth + 'px', height: '100%' }">
-        <canvas ref="headerCanvasEl" class="canvas-layer"></canvas>
+    <div class="timeline-header sb-pad-v">
+      <div class="timeline-header-scroll sb-hide-all" ref="headerScrollEl">
+        <div class="header-content" :style="{ width: totalWidth + 'px', height: '100%' }">
+          <canvas ref="headerCanvasEl" class="canvas-layer"></canvas>
+        </div>
       </div>
     </div>
 
     <!-- Scrollable Content Section (Background Grid & Metrics Viewer) -->
-    <div class="scroll-area metrics-scroll sb-hide-v sb-pad-v" :class="{ 'has-hover': hasHoverTarget }"
-      ref="contentScrollEl" @scroll="onScroll" @mousemove="onMouseMove" @mouseleave="onMouseLeave">
-      <div class="metrics-content" :style="{ width: totalWidth + 'px', height: (ROW_HEIGHT * 2) + 'px' }">
-        <canvas ref="contentCanvasEl" class="canvas-layer"></canvas>
+    <div class="metrics sb-pad-v">
+      <div class="metrics-scroll sb-hide-v" :class="{ 'has-hover': hasHoverTarget }"
+        ref="contentScrollEl" @scroll="onScroll" @mousemove="onMouseMove" @mouseleave="onMouseLeave">
+        <div class="metrics-content" :style="{ width: totalWidth + 'px', height: (ROW_HEIGHT * 2) + 'px' }">
+          <canvas ref="contentCanvasEl" class="canvas-layer"></canvas>
 
-        <!-- Vertical Crosshair Line -->
-        <div v-if="hoveredMetric" class="metrics-crosshair" :style="crosshairStyle"></div>
+          <!-- Vertical Crosshair Line -->
+          <div v-if="hoveredMetric" class="metrics-crosshair" :style="crosshairStyle"></div>
 
-        <!-- Floating Tooltip Overlay -->
-        <div v-if="hoveredMetric" class="rt-tooltip metrics-tooltip" :style="tooltipStyle">
-          <div class="tooltip-card">
-            <div class="tooltip-header">
-              <span class="tooltip-cycle">Cycle #{{ hoveredMetric.cycle }}</span>
-              <span class="tooltip-time tooltip-mono">{{ formatUsAsMs(hoveredMetric.timeUs) }}</span>
-            </div>
-            <div class="tooltip-metric-body">
-              <div class="tooltip-metric-row">
-                <span class="tooltip-metric-label">Concurrency:</span>
-                <span class="tooltip-metric-value tooltip-mono">
-                  Actual {{ hoveredMetric.actualConcurrency }}
-                  <template v-if="hoveredMetric.plannedConcurrency !== null">
-                    <span class="tooltip-metric-sub">
-                      (Plan {{ hoveredMetric.plannedConcurrency }} / Δ{{
-                        formatDeltaCount(hoveredMetric.actualConcurrency - hoveredMetric.plannedConcurrency) }})
-                    </span>
-                  </template>
-                </span>
+          <!-- Floating Tooltip Overlay -->
+          <div v-if="hoveredMetric" class="rt-tooltip metrics-tooltip" :style="tooltipStyle">
+            <div class="tooltip-card">
+              <div class="tooltip-header">
+                <span class="tooltip-cycle">Cycle #{{ hoveredMetric.cycle }}</span>
+                <span class="tooltip-time tooltip-mono">{{ formatUsAsMs(hoveredMetric.timeUs) }}</span>
               </div>
-              <div class="tooltip-metric-row">
-                <span class="tooltip-metric-label">Cycle Jitter:</span>
-                <span class="tooltip-metric-value tooltip-mono">
-                  {{ hoveredMetric.jitterUs !== null ? formatDeltaUsAsMs(hoveredMetric.jitterUs) : 'N/A' }}
-                </span>
+              <div class="tooltip-metric-body">
+                <div class="tooltip-metric-row">
+                  <span class="tooltip-metric-label">Concurrency:</span>
+                  <span class="tooltip-metric-value tooltip-mono">
+                    Actual {{ hoveredMetric.actualConcurrency }}
+                    <template v-if="hoveredMetric.plannedConcurrency !== null">
+                      <span class="tooltip-metric-sub">
+                        (Plan {{ hoveredMetric.plannedConcurrency }} / Δ{{
+                          formatDeltaCount(hoveredMetric.actualConcurrency - hoveredMetric.plannedConcurrency) }})
+                      </span>
+                    </template>
+                  </span>
+                </div>
+                <div class="tooltip-metric-row">
+                  <span class="tooltip-metric-label">Cycle Jitter:</span>
+                  <span class="tooltip-metric-value tooltip-mono">
+                    {{ hoveredMetric.jitterUs !== null ? formatDeltaUsAsMs(hoveredMetric.jitterUs) : 'N/A' }}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -829,12 +833,18 @@ defineExpose({
 /* --- Header Section --- */
 
 .timeline-header {
-  position: relative;
   flex-shrink: 0;
   height: var(--header-row-height);
   overflow: hidden;
   background: var(--rt-color-surface-header);
   border-bottom: var(--rt-border-main);
+}
+
+.timeline-header-scroll {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 .header-content {
@@ -844,19 +854,21 @@ defineExpose({
 
 /* --- Content Section --- */
 
-.scroll-area {
-  position: relative;
+.metrics {
   flex: 1;
   min-width: 0;
   min-height: 0;
+  background-color: var(--rt-color-surface-header);
 }
 
 .metrics-scroll {
+  position: relative;
   width: 100%;
   height: 100%;
   overflow-x: scroll;
   overflow-y: hidden;
   overscroll-behavior: none;
+  background-color: var(--rt-color-surface);
 }
 
 .metrics-content {

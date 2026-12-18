@@ -1074,130 +1074,134 @@ defineExpose({
 <template>
   <main class="timeline-pane" :key="activeConfig.sessionId">
     <!-- Time Header Section (Cycle and time markers in Canvas overlay) -->
-    <div class="timeline-header sb-hide-all sb-pad-v" ref="headerScrollEl">
-      <div class="header-content" :style="{ width: totalWidth + 'px', height: '100%' }">
-        <canvas ref="headerCanvasEl" class="canvas-layer"></canvas>
+    <div class="timeline-header sb-pad-v">
+      <div class="timeline-header-scroll sb-hide-all" ref="headerScrollEl">
+        <div class="header-content" :style="{ width: totalWidth + 'px', height: '100%' }">
+          <canvas ref="headerCanvasEl" class="canvas-layer"></canvas>
 
-        <!-- Session Termination (ABORT) Header Pins -->
-        <button v-for="pin in abortHeaderPins" :key="pin.key" type="button" class="abort-pin"
-          :class="['align-' + pin.align, pin.isAbnormal ? 'is-abnormal' : 'is-normal']"
-          :style="{ left: pin.x + 'px' }" :title="pin.title" :aria-label="pin.ariaLabel" @click="onAbortPinClick">
-          <span class="abort-pin-badge">ABORT</span>
-          <span class="abort-pin-arrow" aria-hidden="true"></span>
-        </button>
+          <!-- Session Termination (ABORT) Header Pins -->
+          <button v-for="pin in abortHeaderPins" :key="pin.key" type="button" class="abort-pin"
+            :class="['align-' + pin.align, pin.isAbnormal ? 'is-abnormal' : 'is-normal']"
+            :style="{ left: pin.x + 'px' }" :title="pin.title" :aria-label="pin.ariaLabel" @click="onAbortPinClick">
+            <span class="abort-pin-badge">ABORT</span>
+            <span class="abort-pin-arrow" aria-hidden="true"></span>
+          </button>
+        </div>
       </div>
     </div>
 
     <!-- Scrollable Content Section (Background Grid & Client Timeline) -->
-    <div class="scroll-area timeline-scroll sb-hide-h" :class="{ 'has-hover': hasHoverTarget }" ref="contentScrollEl"
-      @scroll="onScroll" @mousemove="onMouseMove" @mouseleave="onMouseLeave">
-      <div class="timeline-content" :style="{ width: totalWidth + 'px', height: totalContentHeight + 'px' }">
-        <canvas ref="contentCanvasEl" class="canvas-layer"></canvas>
+    <div class="timeline">
+      <div class="timeline-scroll sb-hide-h" :class="{ 'has-hover': hasHoverTarget }" ref="contentScrollEl"
+        @scroll="onScroll" @mousemove="onMouseMove" @mouseleave="onMouseLeave">
+        <div class="timeline-content" :style="{ width: totalWidth + 'px', height: totalContentHeight + 'px' }">
+          <canvas ref="contentCanvasEl" class="canvas-layer"></canvas>
 
-        <!-- Floating Tooltip Overlay -->
-        <div v-if="hoveredBar || (hoveredEvents && hoveredEvents.length > 0)" class="rt-tooltip timeline-tooltip"
-          :style="tooltipStyle">
-          <!-- Actual Bar Tooltip -->
-          <div v-if="hoveredBar" class="tooltip-card">
-            <div class="tooltip-header">
-              <div class="tooltip-title">
-                <span class="tooltip-client-name">{{ hoveredBar.clientName }}</span>
-                <span class="tooltip-cid-badge">CID: {{ hoveredBar.cid }}</span>
+          <!-- Floating Tooltip Overlay -->
+          <div v-if="hoveredBar || (hoveredEvents && hoveredEvents.length > 0)" class="rt-tooltip timeline-tooltip"
+            :style="tooltipStyle">
+            <!-- Actual Bar Tooltip -->
+            <div v-if="hoveredBar" class="tooltip-card">
+              <div class="tooltip-header">
+                <div class="tooltip-title">
+                  <span class="tooltip-client-name">{{ hoveredBar.clientName }}</span>
+                  <span class="tooltip-cid-badge">CID: {{ hoveredBar.cid }}</span>
+                </div>
+                <span class="tooltip-bar-badge"
+                  :class="hoveredBar.actual.log_line_no_end === null ? 'status-incomplete' : 'status-' + hoveredBar.actual.status">
+                  <template v-if="hoveredBar.actual.log_line_no_end === null">INCOMPLETE</template>
+                  <template v-else>{{ hoveredBar.actual.status.toUpperCase() }}</template>
+                </span>
               </div>
-              <span class="tooltip-bar-badge"
-                :class="hoveredBar.actual.log_line_no_end === null ? 'status-incomplete' : 'status-' + hoveredBar.actual.status">
-                <template v-if="hoveredBar.actual.log_line_no_end === null">INCOMPLETE</template>
-                <template v-else>{{ hoveredBar.actual.status.toUpperCase() }}</template>
-              </span>
-            </div>
-            <div class="tooltip-bar-body">
-              <div class="tooltip-bar-row">
-                <span class="tooltip-bar-label">Cycle:</span>
-                <span class="tooltip-bar-value tooltip-mono">#{{ hoveredBar.actual.cycle }} (Instance #{{
-                  hoveredBar.actual.instance_id }})</span>
-              </div>
-              <div class="tooltip-bar-row">
-                <span class="tooltip-bar-label">Duration:</span>
-                <span class="tooltip-bar-value tooltip-mono">
-                  <template v-if="hoveredBar.actual.log_line_no_end === null">
-                    {{ formatUsAsMs(hoveredBar.actual.duration_us) }}
-                    <span class="tooltip-bar-sub">(Cut off at log end)</span>
-                  </template>
-                  <template v-else-if="hoveredBar.actual.duration_us === 0">
-                    0.000 ms
-                    <span class="tooltip-bar-sub">(&lt; 1 us / Min width)</span>
-                  </template>
-                  <template v-else>
-                    {{ formatUsAsMs(hoveredBar.actual.duration_us) }}
-                    <template v-if="hoveredBar.planDurationUs !== null">
-                      <span class="tooltip-bar-sub">(Plan: {{ formatUsAsMs(hoveredBar.planDurationUs) }} / Δ{{
-                        formatDeltaUsAsMs(hoveredBar.actual.duration_us - hoveredBar.planDurationUs) }})</span>
+              <div class="tooltip-bar-body">
+                <div class="tooltip-bar-row">
+                  <span class="tooltip-bar-label">Cycle:</span>
+                  <span class="tooltip-bar-value tooltip-mono">#{{ hoveredBar.actual.cycle }} (Instance #{{
+                    hoveredBar.actual.instance_id }})</span>
+                </div>
+                <div class="tooltip-bar-row">
+                  <span class="tooltip-bar-label">Duration:</span>
+                  <span class="tooltip-bar-value tooltip-mono">
+                    <template v-if="hoveredBar.actual.log_line_no_end === null">
+                      {{ formatUsAsMs(hoveredBar.actual.duration_us) }}
+                      <span class="tooltip-bar-sub">(Cut off at log end)</span>
                     </template>
-                    <span v-if="hoveredBar.isMinWidth" class="tooltip-bar-sub">(Min width)</span>
-                  </template>
-                </span>
-              </div>
-              <div class="tooltip-bar-row">
-                <span class="tooltip-bar-label">Start:</span>
-                <span class="tooltip-bar-value tooltip-mono">
-                  {{ formatUsAsMs(hoveredBar.actual.start_us) }}
-                  <template v-if="hoveredBar.planStartUs !== null">
-                    <span class="tooltip-bar-sub">(Plan: {{ formatUsAsMs(hoveredBar.planStartUs) }} / Δ{{
-                      formatDeltaUsAsMs(hoveredBar.actual.start_us - hoveredBar.planStartUs) }})</span>
-                  </template>
-                </span>
-              </div>
-              <div class="tooltip-bar-row">
-                <span class="tooltip-bar-label">End:</span>
-                <span class="tooltip-bar-value tooltip-mono">
-                  {{ formatUsAsMs(hoveredBar.actual.start_us + hoveredBar.actual.duration_us) }}
-                  <template v-if="hoveredBar.planStartUs !== null && hoveredBar.planDurationUs !== null">
-                    <span class="tooltip-bar-sub">(Plan: {{ formatUsAsMs(hoveredBar.planStartUs +
-                      hoveredBar.planDurationUs) }}
-                      / Δ{{ formatDeltaUsAsMs((hoveredBar.actual.start_us + hoveredBar.actual.duration_us) -
-                        (hoveredBar.planStartUs + hoveredBar.planDurationUs)) }})</span>
-                  </template>
-                </span>
-              </div>
-              <div class="tooltip-bar-row">
-                <span class="tooltip-bar-label">Log Line:</span>
-                <span class="tooltip-bar-value tooltip-mono">
-                  L{{ hoveredBar.actual.log_line_no_start }}
-                  <template v-if="hoveredBar.actual.log_line_no_end"> - L{{
-                    hoveredBar.actual.log_line_no_end }}</template>
-                  <template v-else> (Cut off)</template>
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Instant Event(s) Tooltip -->
-          <div v-else-if="hoveredEvents && hoveredEvents.length > 0" class="tooltip-card">
-            <div class="tooltip-header">
-              <div class="tooltip-title">
-                <span class="tooltip-client-name">{{ hoveredEvents[0].clientName }}</span>
-                <span class="tooltip-cid-badge">CID: {{ hoveredEvents[0].cid }}</span>
-              </div>
-            </div>
-            <div v-if="hoveredEvents.length > 1" class="tooltip-event-nearby-header">
-              Nearby Events ({{ hoveredEvents.length }})
-            </div>
-            <div class="tooltip-event-list">
-              <div v-for="item in hoveredEvents.slice(0, 4)" :key="item.event.log_line_no" class="tooltip-event-item">
-                <div class="tooltip-event-row-top">
-                  <span class="tooltip-event-badge" :class="'event-' + item.event.event_type">
-                    {{ item.event.event_type.toUpperCase() }}
+                    <template v-else-if="hoveredBar.actual.duration_us === 0">
+                      0.000 ms
+                      <span class="tooltip-bar-sub">(&lt; 1 us / Min width)</span>
+                    </template>
+                    <template v-else>
+                      {{ formatUsAsMs(hoveredBar.actual.duration_us) }}
+                      <template v-if="hoveredBar.planDurationUs !== null">
+                        <span class="tooltip-bar-sub">(Plan: {{ formatUsAsMs(hoveredBar.planDurationUs) }} / Δ{{
+                          formatDeltaUsAsMs(hoveredBar.actual.duration_us - hoveredBar.planDurationUs) }})</span>
+                      </template>
+                      <span v-if="hoveredBar.isMinWidth" class="tooltip-bar-sub">(Min width)</span>
+                    </template>
                   </span>
-                  <span class="tooltip-mono">Cycle #{{ item.cycle }} (Instance #{{ item.event.instance_id }})</span>
                 </div>
-                <div class="tooltip-event-row-bottom">
-                  <span class="tooltip-mono">Time: {{ formatUsAsMs(item.event.time_us) }}</span>
-                  <span class="tooltip-event-divider">|</span>
-                  <span class="tooltip-mono">Log Line: L{{ item.event.log_line_no }}</span>
+                <div class="tooltip-bar-row">
+                  <span class="tooltip-bar-label">Start:</span>
+                  <span class="tooltip-bar-value tooltip-mono">
+                    {{ formatUsAsMs(hoveredBar.actual.start_us) }}
+                    <template v-if="hoveredBar.planStartUs !== null">
+                      <span class="tooltip-bar-sub">(Plan: {{ formatUsAsMs(hoveredBar.planStartUs) }} / Δ{{
+                        formatDeltaUsAsMs(hoveredBar.actual.start_us - hoveredBar.planStartUs) }})</span>
+                    </template>
+                  </span>
+                </div>
+                <div class="tooltip-bar-row">
+                  <span class="tooltip-bar-label">End:</span>
+                  <span class="tooltip-bar-value tooltip-mono">
+                    {{ formatUsAsMs(hoveredBar.actual.start_us + hoveredBar.actual.duration_us) }}
+                    <template v-if="hoveredBar.planStartUs !== null && hoveredBar.planDurationUs !== null">
+                      <span class="tooltip-bar-sub">(Plan: {{ formatUsAsMs(hoveredBar.planStartUs +
+                        hoveredBar.planDurationUs) }}
+                        / Δ{{ formatDeltaUsAsMs((hoveredBar.actual.start_us + hoveredBar.actual.duration_us) -
+                          (hoveredBar.planStartUs + hoveredBar.planDurationUs)) }})</span>
+                    </template>
+                  </span>
+                </div>
+                <div class="tooltip-bar-row">
+                  <span class="tooltip-bar-label">Log Line:</span>
+                  <span class="tooltip-bar-value tooltip-mono">
+                    L{{ hoveredBar.actual.log_line_no_start }}
+                    <template v-if="hoveredBar.actual.log_line_no_end"> - L{{
+                      hoveredBar.actual.log_line_no_end }}</template>
+                    <template v-else> (Cut off)</template>
+                  </span>
                 </div>
               </div>
-              <div v-if="hoveredEvents.length > 4" class="tooltip-event-more">
-                + {{ hoveredEvents.length - 4 }} more events
+            </div>
+
+            <!-- Instant Event(s) Tooltip -->
+            <div v-else-if="hoveredEvents && hoveredEvents.length > 0" class="tooltip-card">
+              <div class="tooltip-header">
+                <div class="tooltip-title">
+                  <span class="tooltip-client-name">{{ hoveredEvents[0].clientName }}</span>
+                  <span class="tooltip-cid-badge">CID: {{ hoveredEvents[0].cid }}</span>
+                </div>
+              </div>
+              <div v-if="hoveredEvents.length > 1" class="tooltip-event-nearby-header">
+                Nearby Events ({{ hoveredEvents.length }})
+              </div>
+              <div class="tooltip-event-list">
+                <div v-for="item in hoveredEvents.slice(0, 4)" :key="item.event.log_line_no" class="tooltip-event-item">
+                  <div class="tooltip-event-row-top">
+                    <span class="tooltip-event-badge" :class="'event-' + item.event.event_type">
+                      {{ item.event.event_type.toUpperCase() }}
+                    </span>
+                    <span class="tooltip-mono">Cycle #{{ item.cycle }} (Instance #{{ item.event.instance_id }})</span>
+                  </div>
+                  <div class="tooltip-event-row-bottom">
+                    <span class="tooltip-mono">Time: {{ formatUsAsMs(item.event.time_us) }}</span>
+                    <span class="tooltip-event-divider">|</span>
+                    <span class="tooltip-mono">Log Line: L{{ item.event.log_line_no }}</span>
+                  </div>
+                </div>
+                <div v-if="hoveredEvents.length > 4" class="tooltip-event-more">
+                  + {{ hoveredEvents.length - 4 }} more events
+                </div>
               </div>
             </div>
           </div>
@@ -1228,12 +1232,18 @@ defineExpose({
 /* --- Header Section --- */
 
 .timeline-header {
-  position: relative;
   flex-shrink: 0;
   height: var(--header-row-height);
   overflow: hidden;
   background: var(--rt-color-surface-header);
   border-bottom: var(--rt-border-main);
+}
+
+.timeline-header-scroll {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 .header-content {
@@ -1243,14 +1253,14 @@ defineExpose({
 
 /* --- Content Section --- */
 
-.scroll-area {
-  position: relative;
+.timeline {
   flex: 1;
   min-width: 0;
   min-height: 0;
 }
 
 .timeline-scroll {
+  position: relative;
   width: 100%;
   height: 100%;
   overflow-x: scroll;

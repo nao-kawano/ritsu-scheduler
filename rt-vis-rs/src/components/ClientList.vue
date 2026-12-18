@@ -323,69 +323,71 @@ defineExpose({ scrollEl });
         </button>
       </div>
     </div>
-    <div class="scroll-area client-list-scroll sb-hide-all" ref="scrollEl">
-      <div class="client-list-content" style="position: relative;">
-        <template v-for="(row, index) in clientRows" :key="row.clientWrap.configId">
-          <div class="drop-indicator" :class="{ 'is-active': targetIndex === index }"></div>
-          <div class="client-row-wrapper" :class="{ 'is-dragging': draggingIndex === index }">
-            <div class="drag-handle" @mousedown.prevent.stop="startDrag($event, index)">
-              <svg viewBox="0 0 14 24" width="14" height="20" fill="currentColor">
-                <circle cx="4" cy="6" r="1.5" />
-                <circle cx="4" cy="12" r="1.5" />
-                <circle cx="4" cy="18" r="1.5" />
-                <circle cx="10" cy="6" r="1.5" />
-                <circle cx="10" cy="12" r="1.5" />
-                <circle cx="10" cy="18" r="1.5" />
-              </svg>
-            </div>
-            <div class="client-card" :class="{ 'has-error': row.errors.length > 0 }"
-              @click="openClientEdit(row.clientWrap)" :title="row.errors.join('\n')">
-              <div class="card-header">
-                <div class="cid">
-                  {{ formatCid(row.clientWrap.data.client_id) }}
-                  <span v-if="row.clientWrap.data.display_name" class="display-name">
-                    ({{ row.clientWrap.data.display_name }})
-                  </span>
+    <div class="client-list">
+      <div class="client-list-scroll sb-hide-all" ref="scrollEl">
+        <div class="client-list-content" style="position: relative;">
+          <template v-for="(row, index) in clientRows" :key="row.clientWrap.configId">
+            <div class="drop-indicator" :class="{ 'is-active': targetIndex === index }"></div>
+            <div class="client-row-wrapper" :class="{ 'is-dragging': draggingIndex === index }">
+              <div class="drag-handle" @mousedown.prevent.stop="startDrag($event, index)">
+                <svg viewBox="0 0 14 24" width="14" height="20" fill="currentColor">
+                  <circle cx="4" cy="6" r="1.5" />
+                  <circle cx="4" cy="12" r="1.5" />
+                  <circle cx="4" cy="18" r="1.5" />
+                  <circle cx="10" cy="6" r="1.5" />
+                  <circle cx="10" cy="12" r="1.5" />
+                  <circle cx="10" cy="18" r="1.5" />
+                </svg>
+              </div>
+              <div class="client-card" :class="{ 'has-error': row.errors.length > 0 }"
+                @click="openClientEdit(row.clientWrap)" :title="row.errors.join('\n')">
+                <div class="card-header">
+                  <div class="cid">
+                    {{ formatCid(row.clientWrap.data.client_id) }}
+                    <span v-if="row.clientWrap.data.display_name" class="display-name">
+                      ({{ row.clientWrap.data.display_name }})
+                    </span>
+                  </div>
+                </div>
+                <div class="card-body">
+                  <div class="card-meta">
+                    <div class="details">S: {{ row.clientWrap.data.start_cycle }}, I: {{ row.clientWrap.data.interval }},
+                      O: {{
+                        row.clientWrap.data.offset }}, D: {{
+                        row.clientWrap.data.expected_duration_ms }}ms</div>
+                    <div class="depends" :class="{ 'no-deps': row.clientWrap.data.depends.length === 0 }">Deps: {{
+                      row.clientWrap.data.depends.length > 0 ? row.clientWrap.data.depends.join(', ') : '-' }}</div>
+                  </div>
+                  <div v-if="mode === 'Analyze'" class="card-actions" @click.stop>
+                    <!-- Optional left slot: anomaly warning/error icon -->
+                    <button v-if="row.meta && row.meta.severity !== 'none'" type="button"
+                      class="rt-icon-btn card-anomaly-btn" :class="[
+                        `is-anomaly-${row.meta.severity}`,
+                        { 'is-active': isClientAnomalyIconActive(row.clientWrap.data.client_id) }
+                      ]" :title="`${row.meta.anomalySummary} (Click to view Events)`" aria-label="Client Anomaly Events"
+                      @click.stop="openClient(row.clientWrap.data.client_id, 'events')">
+                      <AppIcon name="anomaly" />
+                    </button>
+                    <!-- Fixed rightmost slot: client statistics icon -->
+                    <button type="button" class="rt-icon-btn" :class="{
+                      'is-active': isClientStatsIconActive(
+                        row.clientWrap.data.client_id,
+                        row.meta !== null && row.meta.severity !== 'none'
+                      )
+                    }" :disabled="!row.meta"
+                      :title="row.meta ? 'Client Statistics' : 'No log statistics available for this client'"
+                      aria-label="Client Statistics" @click.stop="openClient(row.clientWrap.data.client_id, 'stats')">
+                      <AppIcon name="stats" />
+                    </button>
+                  </div>
                 </div>
               </div>
-              <div class="card-body">
-                <div class="card-meta">
-                  <div class="details">S: {{ row.clientWrap.data.start_cycle }}, I: {{ row.clientWrap.data.interval }},
-                    O: {{
-                      row.clientWrap.data.offset }}, D: {{
-                      row.clientWrap.data.expected_duration_ms }}ms</div>
-                  <div class="depends" :class="{ 'no-deps': row.clientWrap.data.depends.length === 0 }">Deps: {{
-                    row.clientWrap.data.depends.length > 0 ? row.clientWrap.data.depends.join(', ') : '-' }}</div>
-                </div>
-                <div v-if="mode === 'Analyze'" class="card-actions" @click.stop>
-                  <!-- Optional left slot: anomaly warning/error icon -->
-                  <button v-if="row.meta && row.meta.severity !== 'none'" type="button"
-                    class="rt-icon-btn card-anomaly-btn" :class="[
-                      `is-anomaly-${row.meta.severity}`,
-                      { 'is-active': isClientAnomalyIconActive(row.clientWrap.data.client_id) }
-                    ]" :title="`${row.meta.anomalySummary} (Click to view Events)`" aria-label="Client Anomaly Events"
-                    @click.stop="openClient(row.clientWrap.data.client_id, 'events')">
-                    <AppIcon name="anomaly" />
-                  </button>
-                  <!-- Fixed rightmost slot: client statistics icon -->
-                  <button type="button" class="rt-icon-btn" :class="{
-                    'is-active': isClientStatsIconActive(
-                      row.clientWrap.data.client_id,
-                      row.meta !== null && row.meta.severity !== 'none'
-                    )
-                  }" :disabled="!row.meta"
-                    :title="row.meta ? 'Client Statistics' : 'No log statistics available for this client'"
-                    aria-label="Client Statistics" @click.stop="openClient(row.clientWrap.data.client_id, 'stats')">
-                    <AppIcon name="stats" />
-                  </button>
-                </div>
-              </div>
             </div>
+          </template>
+          <div class="drop-indicator" :class="{ 'is-active': targetIndex === activeConfig.client_configs.length }"></div>
+          <div class="client-row-wrapper add-btn-row">
+            <button class="add-btn" @click="addClient">+ Add Client</button>
           </div>
-        </template>
-        <div class="drop-indicator" :class="{ 'is-active': targetIndex === activeConfig.client_configs.length }"></div>
-        <div class="client-row-wrapper add-btn-row">
-          <button class="add-btn" @click="addClient">+ Add Client</button>
         </div>
       </div>
     </div>
@@ -437,13 +439,15 @@ defineExpose({ scrollEl });
 
 /* --- Content Section --- */
 
-.scroll-area {
+.client-list {
   flex: 1;
   min-width: 0;
   min-height: 0;
 }
 
 .client-list-scroll {
+  width: 100%;
+  height: 100%;
   overflow-x: hidden;
   overflow-y: scroll;
   overscroll-behavior: none;

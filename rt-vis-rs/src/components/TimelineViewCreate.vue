@@ -373,92 +373,96 @@ defineExpose({
 <template>
   <main class="timeline-pane" :key="configCreateMode.sessionId">
     <!-- Time Header (Cycle and ms markers, synced across panes) -->
-    <div class="timeline-header sb-hide-all sb-pad-v" ref="headerScrollEl">
-      <div class="time-axis" :style="{ width: totalWidth + 'px' }">
-        <div v-for="n in totalCycles" :key="n" class="time-tick" :style="{ width: gridInfo.majorPx + 'px' }">
-          <span class="cycle-label">Cycle {{ n - 1 }}</span>
-          <span class="time-label">{{ formatUsAsMsInt((n - 1) * cycleTimeUs) }}</span>
+    <div class="timeline-header sb-pad-v">
+      <div class="timeline-header-scroll sb-hide-all" ref="headerScrollEl">
+        <div class="time-axis" :style="{ width: totalWidth + 'px' }">
+          <div v-for="n in totalCycles" :key="n" class="time-tick" :style="{ width: gridInfo.majorPx + 'px' }">
+            <span class="cycle-label">Cycle {{ n - 1 }}</span>
+            <span class="time-label">{{ formatUsAsMsInt((n - 1) * cycleTimeUs) }}</span>
+          </div>
         </div>
       </div>
     </div>
 
     <!-- Scrollable Content Area -->
-    <div class="scroll-area timeline-scroll sb-hide-h" ref="contentScrollEl">
-      <div class="timeline-content" :style="{
-        width: totalWidth + 'px',
-        backgroundSize: `${gridInfo.majorPx}px 100%, ${gridInfo.minorPx}px 100%`
-      }">
-        <!-- Row Backgrounds for structural alignment -->
-        <div v-for="clientWrap in configCreateMode.client_configs" :key="clientWrap.configId" class="timeline-row"
-          :class="{
-            'has-warning': warningCids.has(clientWrap.data.client_id),
-            'has-error': getErrors(clientWrap.data.client_id).length > 0
-          }"></div>
-        <div class="timeline-row add-btn-placeholder"></div>
+    <div class="timeline">
+      <div class="timeline-scroll sb-hide-h" ref="contentScrollEl">
+        <div class="timeline-content" :style="{
+          width: totalWidth + 'px',
+          backgroundSize: `${gridInfo.majorPx}px 100%, ${gridInfo.minorPx}px 100%`
+        }">
+          <!-- Row Backgrounds for structural alignment -->
+          <div v-for="clientWrap in configCreateMode.client_configs" :key="clientWrap.configId" class="timeline-row"
+            :class="{
+              'has-warning': warningCids.has(clientWrap.data.client_id),
+              'has-error': getErrors(clientWrap.data.client_id).length > 0
+            }"></div>
+          <div class="timeline-row add-btn-placeholder"></div>
 
-        <!-- SVG Layer for dynamic content (Arrows and Bars) -->
-        <svg class="timeline-svg" :width="totalWidth" :height="svgHeight">
-          <defs>
-            <marker id="arrowhead" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-              <polygon points="0 0, 6 3, 0 6" fill="var(--rt-color-accent)" />
-            </marker>
-            <!-- Diagonal hatching pattern for non-editable instances -->
-            <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-              <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(255,255,255,0.2)" stroke-width="2" />
-            </pattern>
-          </defs>
+          <!-- SVG Layer for dynamic content (Arrows and Bars) -->
+          <svg class="timeline-svg" :width="totalWidth" :height="svgHeight">
+            <defs>
+              <marker id="arrowhead" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                <polygon points="0 0, 6 3, 0 6" fill="var(--rt-color-accent)" />
+              </marker>
+              <!-- Diagonal hatching pattern for non-editable instances -->
+              <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(255,255,255,0.2)" stroke-width="2" />
+              </pattern>
+            </defs>
 
-          <!-- Guide Region (Visible only during drag) -->
-          <rect v-if="guideRegion" :x="getPos(guideRegion.startMs)" :y="getBarY(guideRegion.cid) - 8"
-            :width="getPos(guideRegion.durationMs)" :height="RECT_HEIGHT + 16" class="rt-guide-region" />
+            <!-- Guide Region (Visible only during drag) -->
+            <rect v-if="guideRegion" :x="getPos(guideRegion.startMs)" :y="getBarY(guideRegion.cid) - 8"
+              :width="getPos(guideRegion.durationMs)" :height="RECT_HEIGHT + 16" class="rt-guide-region" />
 
-          <!-- Dependency Arrows -->
-          <path v-for="arrow in dependencyArrows" :key="arrow.id" :d="arrow.path" class="rt-exec-arrow" :class="{
-            'rt-exec-highlight': hoveredInstanceId !== null && (arrow.fromId === hoveredInstanceId || arrow.toId === hoveredInstanceId),
-            'rt-exec-dimmed': hoveredInstanceId !== null && !(arrow.fromId === hoveredInstanceId || arrow.toId === hoveredInstanceId)
-          }" marker-end="url(#arrowhead)" />
+            <!-- Dependency Arrows -->
+            <path v-for="arrow in dependencyArrows" :key="arrow.id" :d="arrow.path" class="rt-exec-arrow" :class="{
+              'rt-exec-highlight': hoveredInstanceId !== null && (arrow.fromId === hoveredInstanceId || arrow.toId === hoveredInstanceId),
+              'rt-exec-dimmed': hoveredInstanceId !== null && !(arrow.fromId === hoveredInstanceId || arrow.toId === hoveredInstanceId)
+            }" marker-end="url(#arrowhead)" />
 
-          <!-- Execution Bars Grouped by Instance -->
-          <g v-for="exec in activeExecutions" :key="exec.instance_id"
-            :transform="`translate(${getPosFromUs(exec.start_us)}, ${getBarY(exec.cid)})`" class="rt-exec-bar" :class="{
-              'rt-exec-highlight': highlightedIds.has(exec.instance_id),
-              'rt-exec-dimmed': hoveredInstanceId !== null && !highlightedIds.has(exec.instance_id),
-              'rt-exec-overrun': exec.status === 'overrun',
-              'rt-exec-skip': exec.status === 'skip',
-              'is-editable': firstInstances.has(exec.instance_id),
-              'is-readonly': !firstInstances.has(exec.instance_id)
-            }" @mouseenter="hoveredInstanceId = exec.instance_id" @mouseleave="hoveredInstanceId = null"
-            @mousedown="firstInstances.has(exec.instance_id) && startDrag($event, exec, 'offset')">
+            <!-- Execution Bars Grouped by Instance -->
+            <g v-for="exec in activeExecutions" :key="exec.instance_id"
+              :transform="`translate(${getPosFromUs(exec.start_us)}, ${getBarY(exec.cid)})`" class="rt-exec-bar" :class="{
+                'rt-exec-highlight': highlightedIds.has(exec.instance_id),
+                'rt-exec-dimmed': hoveredInstanceId !== null && !highlightedIds.has(exec.instance_id),
+                'rt-exec-overrun': exec.status === 'overrun',
+                'rt-exec-skip': exec.status === 'skip',
+                'is-editable': firstInstances.has(exec.instance_id),
+                'is-readonly': !firstInstances.has(exec.instance_id)
+              }" @mouseenter="hoveredInstanceId = exec.instance_id" @mouseleave="hoveredInstanceId = null"
+              @mousedown="firstInstances.has(exec.instance_id) && startDrag($event, exec, 'offset')">
 
-            <!-- Main Bar Body -->
-            <rect :width="getPosFromUs(exec.duration_us)" :height="RECT_HEIGHT" rx="6" class="rt-exec-bar-rect" />
+              <!-- Main Bar Body -->
+              <rect :width="getPosFromUs(exec.duration_us)" :height="RECT_HEIGHT" rx="6" class="rt-exec-bar-rect" />
 
-            <!-- Hatching overlay for read-only instances -->
-            <rect v-if="!firstInstances.has(exec.instance_id)" :width="getPosFromUs(exec.duration_us)"
-              :height="RECT_HEIGHT" rx="6" fill="url(#hatch)" pointer-events="none" />
+              <!-- Hatching overlay for read-only instances -->
+              <rect v-if="!firstInstances.has(exec.instance_id)" :width="getPosFromUs(exec.duration_us)"
+                :height="RECT_HEIGHT" rx="6" fill="url(#hatch)" pointer-events="none" />
 
-            <!-- Duration Handle (Visible only for editable instances) -->
-            <rect v-if="firstInstances.has(exec.instance_id)" :x="getPosFromUs(exec.duration_us) - 10" y="0" width="12"
-              :height="RECT_HEIGHT" class="rt-exec-handle-duration"
-              @mousedown.stop="startDrag($event, exec, 'duration')" />
+              <!-- Duration Handle (Visible only for editable instances) -->
+              <rect v-if="firstInstances.has(exec.instance_id)" :x="getPosFromUs(exec.duration_us) - 10" y="0" width="12"
+                :height="RECT_HEIGHT" class="rt-exec-handle-duration"
+                @mousedown.stop="startDrag($event, exec, 'duration')" />
 
-            <text x="8" :y="RECT_HEIGHT / 2 + 4" font-weight="bold" class="rt-exec-bar-label">
-              {{ exec.status === 'overrun' ? 'Overrun' : '' }}
-              {{ exec.status === 'skip' ? 'Skip' : '' }}
-            </text>
-          </g>
-
-          <!-- Static Configuration Errors -->
-          <g v-for="(clientWrap, index) in configCreateMode.client_configs" :key="'err-' + clientWrap.configId">
-            <template v-if="getErrors(clientWrap.data.client_id).length > 0">
-              <text v-for="(errObj, i) in getDisplayErrors(clientWrap.data.client_id)" :key="i" x="12"
-                :y="index * ROW_HEIGHT + 20 + (i * 16)" class="error-text-msg"
-                :class="{ 'is-summary': errObj.isSummary }">
-                {{ errObj.text }}
+              <text x="8" :y="RECT_HEIGHT / 2 + 4" font-weight="bold" class="rt-exec-bar-label">
+                {{ exec.status === 'overrun' ? 'Overrun' : '' }}
+                {{ exec.status === 'skip' ? 'Skip' : '' }}
               </text>
-            </template>
-          </g>
-        </svg>
+            </g>
+
+            <!-- Static Configuration Errors -->
+            <g v-for="(clientWrap, index) in configCreateMode.client_configs" :key="'err-' + clientWrap.configId">
+              <template v-if="getErrors(clientWrap.data.client_id).length > 0">
+                <text v-for="(errObj, i) in getDisplayErrors(clientWrap.data.client_id)" :key="i" x="12"
+                  :y="index * ROW_HEIGHT + 20 + (i * 16)" class="error-text-msg"
+                  :class="{ 'is-summary': errObj.isSummary }">
+                  {{ errObj.text }}
+                </text>
+              </template>
+            </g>
+          </svg>
+        </div>
       </div>
     </div>
   </main>
@@ -492,6 +496,12 @@ defineExpose({
   border-bottom: var(--rt-border-main);
 }
 
+.timeline-header-scroll {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
 .time-axis {
   display: flex;
   height: 100%;
@@ -521,7 +531,7 @@ defineExpose({
 
 /* --- Content Section --- */
 
-.scroll-area {
+.timeline {
   flex: 1;
   min-width: 0;
   min-height: 0;
