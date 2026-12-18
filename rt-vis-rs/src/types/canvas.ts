@@ -16,7 +16,7 @@
  * Canvas Rendering Type Definitions
  */
 
-import type { ActualCycle } from './analyze';
+import type { ActualCycle, AbortEvent } from './analyze';
 
 export interface ThemeStyles {
   textColor: string;
@@ -72,6 +72,15 @@ export interface RenderActualCycleLinesOptions {
   width: number;
   height: number;
   actualCycles: ActualCycle[];
+  pxPerUs: number;
+  styles: ThemeStyles;
+}
+
+export interface RenderAbortLinesOptions {
+  scrollLeft: number;
+  width: number;
+  height: number;
+  abortEvents: readonly AbortEvent[];
   pxPerUs: number;
   styles: ThemeStyles;
 }

@@ -21,9 +21,11 @@ import type {
   ThemeStyles,
   RenderHeaderOptions,
   RenderGridOptions,
-  RenderActualCycleLinesOptions
+  RenderActualCycleLinesOptions,
+  RenderAbortLinesOptions
 } from '../types/canvas';
 import { formatUsAsMsInt } from '../utils/format';
+import { isAbnormalAbortReason } from '../utils/stats';
 
 // =============================================================================
 // Types & Constants
@@ -34,6 +36,12 @@ const HEADER_PADDING_LEFT = (8 + 1);
 const HEADER_LABEL_CYCLE_Y = 6;
 const HEADER_LABEL_TIME_Y = 21;
 const HEADER_TEXT_DIM_ALPHA = 0.8;
+
+// Layout and style constants for session-termination (ABORT) vertical dashed lines
+const ABORT_LINE_WIDTH_PX = 1.5;
+const ABORT_LINE_DASH: readonly number[] = [4, 3];
+const ABORT_LINE_ALPHA_ABNORMAL = 0.85;
+const ABORT_LINE_ALPHA_NORMAL = 0.55;
 
 // =============================================================================
 // Module State (Singleton)
@@ -326,6 +334,43 @@ export function useCanvasRender() {
     ctx.restore();
   };
 
+  /**
+   * Render session-termination (ABORT) vertical dashed lines along the physical time axis.
+   */
+  const renderAbortLines = (ctx: CanvasRenderingContext2D, options: RenderAbortLinesOptions) => {
+    const { scrollLeft, width, height, abortEvents, pxPerUs, styles } = options;
+    if (!abortEvents || abortEvents.length === 0 || pxPerUs <= 0) return;
+
+    const visibleLines: Array<{ x: number; isAbnormal: boolean }> = [];
+    for (const evt of abortEvents) {
+      if (evt.time_us === null) continue;
+      const x = Math.floor(evt.time_us * pxPerUs - scrollLeft) - 0.5;
+      if (x >= -2 && x <= width + 2) {
+        visibleLines.push({
+          x,
+          isAbnormal: isAbnormalAbortReason(evt.reason)
+        });
+      }
+    }
+
+    if (visibleLines.length === 0) return;
+
+    ctx.save();
+    {
+      ctx.lineWidth = ABORT_LINE_WIDTH_PX;
+      ctx.setLineDash([...ABORT_LINE_DASH]);
+      for (const line of visibleLines) {
+        ctx.strokeStyle = line.isAbnormal ? styles.errorColor : styles.eventExitColor;
+        ctx.globalAlpha = line.isAbnormal ? ABORT_LINE_ALPHA_ABNORMAL : ABORT_LINE_ALPHA_NORMAL;
+        ctx.beginPath();
+        ctx.moveTo(line.x, 0);
+        ctx.lineTo(line.x, height);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  };
+
   // ---------------------------------------------------------------------------
   // Watchers & Reactive Triggers
 
@@ -344,6 +389,7 @@ export function useCanvasRender() {
     prepareCanvas,
     renderTimelineHeader,
     renderBackgroundGrid,
-    renderActualCycleLines
+    renderActualCycleLines,
+    renderAbortLines
   };
 }

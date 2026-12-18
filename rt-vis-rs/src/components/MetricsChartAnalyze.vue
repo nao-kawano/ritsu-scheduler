@@ -45,7 +45,7 @@ const { plannedExecutionsAnalyzeMode, plannedMetricsAnalyzeMode } = useSimulatio
 const { logSummaryAnalyzeMode, logRangeDataAnalyzeMode, fetchLogRange } = useExecutionLog();
 const { pxPerCycle, cycleTimeUs, pxPerUs } = useTimeScale();
 const { totalCycles, totalWidth, gridInfo } = useAnalyzeModeLayout();
-const { getThemeStyles, prepareCanvas, renderTimelineHeader, renderBackgroundGrid, renderActualCycleLines } = useCanvasRender();
+const { getThemeStyles, prepareCanvas, renderTimelineHeader, renderBackgroundGrid, renderActualCycleLines, renderAbortLines } = useCanvasRender();
 
 // -----------------------------------------------------------------------------
 // Props & Emits
@@ -517,6 +517,19 @@ const renderContent = (styles: ThemeStyles) => {
 
   renderMetricsRow1(ctx, scrollLeft, width, styles);
   renderMetricsRow2(ctx, scrollLeft, width, styles);
+
+  // Render session-termination (ABORT) vertical dashed lines over metric waveforms
+  const abortEvents = logSummaryAnalyzeMode.value?.abort_events;
+  if (abortEvents && abortEvents.length > 0 && pxPerUs.value > 0) {
+    renderAbortLines(ctx, {
+      scrollLeft,
+      width,
+      height,
+      abortEvents,
+      pxPerUs: pxPerUs.value,
+      styles
+    });
+  }
 };
 
 // --- Viewport Data Fetching ---
