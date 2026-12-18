@@ -19,7 +19,7 @@
 #[allow(unused_imports)]
 use log::{debug, error, info, trace, warn};
 
-use rt_config::{ClientConfig, ClientRule};
+use rt_config::{ClientConfig, ClientRule, ServerConfig};
 use rt_core::{ProcessEntry, Scheduler};
 
 use super::ManagerState;
@@ -85,6 +85,7 @@ pub struct ClientInfo {
     pub last_mid: u8,
     pub stats: ClientStats,
     pub running_start_at: Option<time::Instant>,
+    pub consecutive_faults: u8,
 }
 
 impl ClientInfo {
@@ -96,6 +97,7 @@ impl ClientInfo {
             last_mid: 255,
             stats: ClientStats::default(),
             running_start_at: None,
+            consecutive_faults: 0,
         }
     }
 
@@ -126,11 +128,15 @@ pub struct ManagerContext {
     pub exit_reason: Option<Vec<(String, String)>>,
     // for connection.
     pub clients: HashMap<u16, ClientInfo>,
+    pub sorted_cids: Vec<u16>,
     pub num_active_clients: usize,
     // for execution.
     pub running_cycle: i64, // -1..CYCLE_MAX
     pub sched: Scheduler,
     pub graph_start: Vec<u16>, // shortcut for cycle start.
+    // for failsafe.
+    pub startup_timeout_ms: u32,
+    pub shutdown_timeout_ms: u32,
     // for stats.
     pub stats: ServerStats,
 }
@@ -139,19 +145,23 @@ impl ManagerContext {
     pub const CYCLE_MAX: i64 = 999_999_999_999; // must be odd value for wrap-around.
 
     pub fn new(
-        configs: Vec<ClientConfig>,
-        rules: HashMap<u16, ClientRule>,
-        stats_interval_cycle: u32,
+        server_config: &ServerConfig,
+        client_configs: &[ClientConfig],
+        rules: &HashMap<u16, ClientRule>,
     ) -> Self {
         // At least one client must be provided.
-        if configs.len() < 1 {
+        if client_configs.is_empty() {
             panic!("Client config is empty");
         }
-        // create clients for connection management.
-        let clients: HashMap<u16, ClientInfo> = configs
-            .into_iter()
-            .map(|config| (config.client_id, ClientInfo::new(config)))
+
+        // Create clients for connection management.
+        let clients: HashMap<u16, ClientInfo> = client_configs
+            .iter()
+            .map(|config| (config.client_id, ClientInfo::new(config.clone())))
             .collect();
+        let mut sorted_cids: Vec<u16> = clients.keys().copied().collect();
+        sorted_cids.sort_unstable();
+
         // Create process entries for execution management.
         let mut graph_start: Vec<u16> = Vec::with_capacity(clients.len());
         let mut entries: HashMap<u16, ProcessEntry> = HashMap::with_capacity(clients.len());
@@ -177,18 +187,22 @@ impl ManagerContext {
             }
         }
         let sched: Scheduler = Scheduler::new(entries);
+
         // create context.
         ManagerContext {
             state: ManagerState::Starting,
             state_changed: false,
             exit_reason: None,
             clients,
+            sorted_cids,
             num_active_clients: 0,
             running_cycle: -1,
             sched,
             graph_start,
+            startup_timeout_ms: server_config.startup_timeout_ms,
+            shutdown_timeout_ms: server_config.shutdown_timeout_ms,
             stats: ServerStats {
-                interval_cycle: stats_interval_cycle,
+                interval_cycle: server_config.stats_interval_cycle,
                 created_at: time::Instant::now(),
                 running_start_at: None,
                 exiting_start_at: None,
@@ -241,9 +255,7 @@ impl ManagerContext {
             self.running_cycle.max(0)
         );
 
-        let mut cids: Vec<&u16> = self.clients.keys().collect();
-        cids.sort();
-        for cid in cids {
+        for cid in &self.sorted_cids {
             let client = self.clients.get(cid).unwrap();
             let stats = &client.stats;
             let (avg, min, max) = if stats.success_count > 0 {

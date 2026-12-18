@@ -89,6 +89,11 @@ impl Scheduler {
         return ready_processes;
     }
 
+    /// Returns the current process state for the given client ID.
+    pub fn get_process_state(&self, cid: u16) -> Option<ProcessState> {
+        self.entries.get(&cid).map(|entry| entry.state)
+    }
+
     pub fn reset_state(&mut self) {
         trace!("reset process state");
         for entry in self.entries.values_mut() {
@@ -221,11 +226,12 @@ impl Scheduler {
                 }
             }
         }
-        //
-        if changes.len() > 0 {
+        // Returning an empty change list is valid when the subgraph remains stalled
+        // in a non-ready state (Overrun / Late / Skip) across cycles.
+        if is_not_ready || !changes.is_empty() {
             Ok(changes)
         } else {
-            return Err(format!("process CID:{:03} start caused no changes", cid));
+            Err(format!("process CID:{:03} start caused no changes", cid))
         }
     }
 

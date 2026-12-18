@@ -306,7 +306,14 @@ fn main() -> ExitCode {
     // derive execution rules.
     let rules = config.get_client_rules();
 
-    // Collect and format expected client IDs before client_configs is moved.
+    // setup channel between modules.
+    let (tx, rx): (mpsc::Sender<Event>, mpsc::Receiver<Event>) = mpsc::channel();
+
+    // setup manager.
+    let mut event_manager =
+        EventManager::new(&config.server_config, &config.client_configs, &rules);
+
+    // Collect and format expected client IDs in ascending order for the startup log.
     let mut expected_cids: Vec<u16> = config.client_configs.iter().map(|c| c.client_id).collect();
     expected_cids.sort_unstable();
     let cids_str = expected_cids
@@ -314,17 +321,6 @@ fn main() -> ExitCode {
         .map(|cid| format!("{:03}", cid))
         .collect::<Vec<_>>()
         .join(", ");
-
-    // setup channel between modules.
-    let (tx, rx): (mpsc::Sender<Event>, mpsc::Receiver<Event>) = mpsc::channel();
-
-    // setup manager.
-    let mut event_manager = EventManager::new(
-        config.client_configs,
-        rules,
-        config.server_config.stats_interval_cycle,
-    );
-
     info!("Waiting for clients: CID [{}]...", cids_str);
 
     // Setup client connector.

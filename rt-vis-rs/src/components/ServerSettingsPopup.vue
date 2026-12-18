@@ -53,6 +53,8 @@ const IPV4_REGEX =
 const PORT_MIN = 1;
 const PORT_MAX = 65535;
 const PRIVILEGED_PORT_MAX = 1023;
+const TIMEOUT_MS_MIN = 0;
+const TIMEOUT_MS_MAX = 4294967295; // u32::MAX
 
 // -----------------------------------------------------------------------------
 // Local State & Computed
@@ -76,13 +78,23 @@ const draft = ref<ServerConfig>({
  */
 const isFileLogEnabled = computed(() => draft.value.log_file_dir.trim() !== '');
 
-// --- Transport Validation ---
+// --- Validation ---
 
 const isAddrValid = computed(() => isValidIpv4(draft.value.transport.addr.trim()));
 
 const isPortValid = computed(() => isValidPort(draft.value.transport.port));
 
-const isFormValid = computed(() => isAddrValid.value && isPortValid.value);
+const isStartupTimeoutValid = computed(() => isValidTimeoutMs(draft.value.startup_timeout_ms));
+
+const isShutdownTimeoutValid = computed(() => isValidTimeoutMs(draft.value.shutdown_timeout_ms));
+
+const isFormValid = computed(
+  () =>
+    isAddrValid.value &&
+    isPortValid.value &&
+    isStartupTimeoutValid.value &&
+    isShutdownTimeoutValid.value
+);
 
 // --- Hints with Fixed Height Reservation (Layout Immobility) ---
 
@@ -101,6 +113,14 @@ const hintPort = computed(() => {
     return '* Ports 1–1023 may require elevated privileges';
   }
   return '';
+});
+
+const hintStartupTimeout = computed(() => {
+  return formatTimeoutHint(draft.value.startup_timeout_ms, isStartupTimeoutValid.value);
+});
+
+const hintShutdownTimeout = computed(() => {
+  return formatTimeoutHint(draft.value.shutdown_timeout_ms, isShutdownTimeoutValid.value);
 });
 
 const hintStats = computed(() => {
@@ -151,6 +171,18 @@ const isValidPort = (port: unknown): port is number => {
 };
 
 /**
+ * Validates whether the given value is an integer timeout in milliseconds within [TIMEOUT_MS_MIN, TIMEOUT_MS_MAX].
+ */
+const isValidTimeoutMs = (timeoutMs: unknown): timeoutMs is number => {
+  return (
+    typeof timeoutMs === 'number' &&
+    Number.isInteger(timeoutMs) &&
+    timeoutMs >= TIMEOUT_MS_MIN &&
+    timeoutMs <= TIMEOUT_MS_MAX
+  );
+};
+
+/**
  * Formats a duration in milliseconds to a human-readable string.
  */
 const formatDuration = (totalMs: number): string => {
@@ -163,6 +195,23 @@ const formatDuration = (totalMs: number): string => {
     const min = (totalMs / 60000).toFixed(1);
     return `${min} min`;
   }
+};
+
+/**
+ * Formats the hint text for a lifecycle timeout field.
+ */
+const formatTimeoutHint = (timeoutMs: unknown, isValid: boolean): string => {
+  if (!isValid || typeof timeoutMs !== 'number') {
+    return `Enter an integer between ${TIMEOUT_MS_MIN} and ${TIMEOUT_MS_MAX}`;
+  }
+  if (timeoutMs === 0) {
+    return '(= Disabled)';
+  }
+  const cycleTimeMs = activeConfig.value.server_config.cycle_time_ms;
+  if (timeoutMs < cycleTimeMs) {
+    return `(= ${formatDuration(timeoutMs)}; checked at ${cycleTimeMs} ms cycles)`;
+  }
+  return `(= ${formatDuration(timeoutMs)})`;
 };
 
 /**
@@ -191,6 +240,8 @@ const onApply = () => {
   }
 
   updateServerConfig({
+    startup_timeout_ms: draft.value.startup_timeout_ms,
+    shutdown_timeout_ms: draft.value.shutdown_timeout_ms,
     stats_interval_cycle: stats,
     log_level: draft.value.log_level,
     log_file_dir: draft.value.log_file_dir.trim(),
@@ -274,6 +325,26 @@ onMounted(() => {
             </div>
           </div>
 
+          <div class="dialog-section-header">Fail-Safe</div>
+
+          <div class="form-group">
+            <label class="rt-input-label">Startup timeout (ms)</label>
+            <div class="input-wrapper">
+              <input type="number" v-model.number="draft.startup_timeout_ms" min="0" max="4294967295" step="1" required
+                class="rt-input" :class="{ 'is-invalid': !isStartupTimeoutValid }" />
+              <div class="field-hint" :class="{ 'is-error': !isStartupTimeoutValid }">{{ hintStartupTimeout }}</div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="rt-input-label">Shutdown timeout (ms)</label>
+            <div class="input-wrapper">
+              <input type="number" v-model.number="draft.shutdown_timeout_ms" min="0" max="4294967295" step="1" required
+                class="rt-input" :class="{ 'is-invalid': !isShutdownTimeoutValid }" />
+              <div class="field-hint" :class="{ 'is-error': !isShutdownTimeoutValid }">{{ hintShutdownTimeout }}</div>
+            </div>
+          </div>
+
           <div class="dialog-section-header">Logging &amp; Statistics</div>
 
           <div class="form-group">
@@ -335,7 +406,7 @@ onMounted(() => {
  * ----------------------------------------------------------------------------- */
 
 .dialog-content {
-  width: 480px;
+  width: 556px;
 }
 
 .dialog-body {
@@ -346,9 +417,10 @@ onMounted(() => {
 
 .form-group {
   display: grid;
-  grid-template-columns: 120px 1fr;
+  grid-template-columns: 176px 1fr;
   align-items: start;
   gap: 16px;
+  padding-left: var(--rt-spacing-m);
 }
 
 .form-group .rt-input-label {

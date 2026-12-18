@@ -639,3 +639,97 @@ fn test_dependency_past_ghost_clear() {
     let _ = sched.on_ready(20).unwrap();
     let _ = sched.on_ready(30).unwrap();
 }
+
+#[test]
+fn test_get_process_state() {
+    init_test_logger();
+    let mut sched = Scheduler::new(create_entries());
+
+    // Initial state for existing CID and None for unknown CID.
+    assert_eq!(sched.get_process_state(0), Some(ProcessState::Idle));
+    assert_eq!(sched.get_process_state(10), Some(ProcessState::Idle));
+    assert_eq!(sched.get_process_state(999), None);
+
+    // State reflects subsequent transitions.
+    for entry in sched.entries.values_mut() {
+        entry.state = ProcessState::Ready;
+    }
+    assert_eq!(sched.get_process_state(0), Some(ProcessState::Ready));
+
+    let _ = sched.on_start(0).unwrap();
+    assert_eq!(sched.get_process_state(0), Some(ProcessState::Running));
+}
+
+#[test]
+fn test_on_start_stalled_overrun_returns_empty_changes() {
+    init_test_logger();
+    let mut sched = Scheduler::new(create_entries());
+
+    // Setup all processes to Ready.
+    for entry in sched.entries.values_mut() {
+        entry.state = ProcessState::Ready;
+    }
+
+    // == cycle:0
+    // Start CID 0 and leave it Running without DONE.
+    let changes = sched.on_start(0).unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(sched.get_process_state(0), Some(ProcessState::Running));
+
+    // == cycle:1
+    // First overrun cycle transitions CID 0 -> Overrun and downstream 10, 11 -> Skip.
+    let changes = sched.on_start(0).unwrap();
+    assert_eq!(changes.len(), 3);
+    assert_eq!(sched.get_process_state(0), Some(ProcessState::Overrun));
+    assert_eq!(sched.get_process_state(10), Some(ProcessState::Skip));
+    assert_eq!(sched.get_process_state(11), Some(ProcessState::Skip));
+
+    // == cycle:2
+    // Subsequent cycle while still stalled must succeed with empty changes.
+    let changes = sched.on_start(0).unwrap();
+    assert!(changes.is_empty());
+    assert_eq!(sched.get_process_state(0), Some(ProcessState::Overrun));
+    assert_eq!(sched.get_process_state(10), Some(ProcessState::Skip));
+    assert_eq!(sched.get_process_state(11), Some(ProcessState::Skip));
+}
+
+#[test]
+fn test_on_start_stalled_late_and_skip_returns_empty_changes() {
+    init_test_logger();
+    let mut sched = Scheduler::new(create_entries());
+
+    // Leave CID 0 in Idle while other processes are Ready.
+    for (&cid, entry) in sched.entries.iter_mut() {
+        if cid != 0 {
+            entry.state = ProcessState::Ready;
+        }
+    }
+
+    // == cycle:0
+    // First missed cycle transitions CID 0 -> Late and downstream 10, 11 -> Skip.
+    let changes = sched.on_start(0).unwrap();
+    assert_eq!(changes.len(), 3);
+    assert_eq!(sched.get_process_state(0), Some(ProcessState::Late));
+    assert_eq!(sched.get_process_state(10), Some(ProcessState::Skip));
+    assert_eq!(sched.get_process_state(11), Some(ProcessState::Skip));
+
+    // == cycle:1
+    // Subsequent cycle while CID 0 remains Late and 10, 11 remain Skip returns Ok(vec![]).
+    let changes = sched.on_start(0).unwrap();
+    assert!(changes.is_empty());
+    assert_eq!(sched.get_process_state(0), Some(ProcessState::Late));
+    assert_eq!(sched.get_process_state(10), Some(ProcessState::Skip));
+    assert_eq!(sched.get_process_state(11), Some(ProcessState::Skip));
+
+    // Autonomous skip (unmet dependencies for CID 20): first cycle transitions 20, 30 -> Skip.
+    let changes = sched.on_start(20).unwrap();
+    assert_eq!(changes.len(), 2);
+    assert_eq!(sched.get_process_state(20), Some(ProcessState::Skip));
+    assert_eq!(sched.get_process_state(30), Some(ProcessState::Skip));
+
+    // Subsequent cycle while CID 20 and 30 remain Skip returns Ok(vec![]).
+    let changes = sched.on_start(20).unwrap();
+    assert!(changes.is_empty());
+    assert_eq!(sched.get_process_state(20), Some(ProcessState::Skip));
+    assert_eq!(sched.get_process_state(30), Some(ProcessState::Skip));
+}

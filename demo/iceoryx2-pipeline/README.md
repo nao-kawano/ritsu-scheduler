@@ -89,6 +89,8 @@ Scheduler parameters are defined in [`config.toml`](config.toml).
 | Concept | TOML Key | Value | Purpose |
 | :--- | :--- | :---: | :--- |
 | Cycle Period | `cycle_time_ms` | `100` | Fixed 100 ms (10 Hz) scheduling boundary |
+| Startup Timeout | `startup_timeout_ms` | `0` | Startup wait timeout in ms (`0` = disabled) |
+| Shutdown Timeout | `shutdown_timeout_ms` | `0` | Shutdown wait timeout in ms (`0` = disabled) |
 | Stats Interval | `stats_interval_cycle` | `10` | Console summary frequency (every 10 cycles) |
 | Console Log Level | `log_level` | `"info"` | Console output verbosity |
 | Log Directory | `log_file_dir` | `"./logs"` | Output directory for `rt-server.log` |
@@ -99,7 +101,7 @@ Scheduler parameters are defined in [`config.toml`](config.toml).
 
 #### Client Nodes (`[[client_configs]]`)
 
-All clients share `start_cycle = 0`, `interval = 1`, and `offset = 0`.
+All clients share `start_cycle = 0`, `interval = 1`, `offset = 0`, and `max_consecutive_faults = 0` (server-side fail-safe disabled so the demo showcases application-level skip fail-safe).
 
 | `client_id` | `display_name` | `depends` | `expected_duration_ms` | Node (Language) | Role & Zero-Copy Implementation |
 | :---: | :--- | :---: | :---: | :--- | :--- |

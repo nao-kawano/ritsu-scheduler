@@ -316,6 +316,7 @@ fn build_synthetic_store(
         },
         total_duration_us: 0,
         total_cycles: 0,
+        abort_events: Vec::new(),
         is_truncated: false,
         stats: LogStats::default(),
     };

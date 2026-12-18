@@ -17,7 +17,22 @@ use super::*;
 
 use rt_config::{ClientConfig, SchedulerConfig, ServerConfig};
 
+// -----
+// Test helpers.
+
+fn init_test_logger() {
+    let _ = flexi_logger::Logger::try_with_str("trace")
+        .unwrap()
+        .log_to_stderr()
+        .write_mode(flexi_logger::WriteMode::SupportCapture)
+        .start();
+}
+
 fn create_context() -> ManagerContext {
+    create_context_with_timeout(0)
+}
+
+fn create_context_with_timeout(shutdown_timeout_ms: u32) -> ManagerContext {
     let client_configs = vec![
         ClientConfig::new(0, 1).unwrap(),
         ClientConfig::builder(1, 2).offset(1).build().unwrap(),
@@ -26,14 +41,21 @@ fn create_context() -> ManagerContext {
             .build()
             .unwrap(),
     ];
-    let server_config = ServerConfig::default();
+    let server_config = ServerConfig {
+        shutdown_timeout_ms,
+        ..ServerConfig::default()
+    };
     let scheduler_config = SchedulerConfig {
         server_config,
         client_configs,
     };
     let rules = scheduler_config.get_client_rules();
 
-    let mut ctx = ManagerContext::new(scheduler_config.client_configs, rules, 0);
+    let mut ctx = ManagerContext::new(
+        &scheduler_config.server_config,
+        &scheduler_config.client_configs,
+        &rules,
+    );
     ctx.state = ManagerState::Exiting;
     ctx.exit_reason = Some(vec![("reason".to_string(), "Shutdown".to_string())]);
     ctx.clients.get_mut(&0).unwrap().state = ClientState::Exiting;
@@ -43,16 +65,20 @@ fn create_context() -> ManagerContext {
     ctx.clients.get_mut(&1).unwrap().last_mid = 9;
     ctx.clients.get_mut(&2).unwrap().last_mid = 9;
     ctx.num_active_clients = 3;
-    return ctx;
+    ctx
 }
 
-fn init_test_logger() {
-    let _ = flexi_logger::Logger::try_with_str("trace")
-        .unwrap()
-        .log_to_stderr()
-        .write_mode(flexi_logger::WriteMode::SupportCapture)
-        .start();
+fn past_instant(ms: u64) -> std::time::Instant {
+    let now = std::time::Instant::now();
+    now.checked_sub(std::time::Duration::from_millis(ms))
+        .unwrap_or_else(|| {
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+            now
+        })
 }
+
+// -----
+// API tests (ManagerProc order).
 
 #[test]
 fn test_enter_state() {
@@ -78,26 +104,49 @@ fn test_enter_state() {
 }
 
 #[test]
-fn test_on_cycle_start() {
+fn test_on_cycle_start_timeout_disabled() {
     init_test_logger();
-    // create objects.
-    let mut ctx = create_context();
+    let mut ctx = create_context_with_timeout(0);
+    ctx.stats.exiting_start_at = Some(past_instant(100));
     let proc = ManagerProcExiting;
 
-    // setup condition.
-    // do nothing.
-
-    // send event.
     let result = proc.on_cycle_start(&mut ctx, 100).unwrap();
 
-    // check result.
-    assert_eq!(result.len(), 0);
+    assert!(result.is_empty());
     assert_eq!(ctx.state, ManagerState::Exiting);
-    assert_eq!(ctx.state_changed, false);
+    assert!(!ctx.state_changed);
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Exiting);
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Active);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Active);
     assert_eq!(ctx.num_active_clients, 3);
+}
+
+#[test]
+fn test_on_cycle_start_timeout_not_elapsed() {
+    init_test_logger();
+    let mut ctx = create_context_with_timeout(60_000);
+    ctx.stats.exiting_start_at = Some(std::time::Instant::now());
+    let proc = ManagerProcExiting;
+
+    let result = proc.on_cycle_start(&mut ctx, 100).unwrap();
+
+    assert!(result.is_empty());
+    assert_eq!(ctx.state, ManagerState::Exiting);
+    assert!(!ctx.state_changed);
+}
+
+#[test]
+fn test_on_cycle_start_timeout_exceeded_forces_exited() {
+    init_test_logger();
+    let mut ctx = create_context_with_timeout(50);
+    ctx.stats.exiting_start_at = Some(past_instant(100));
+    let proc = ManagerProcExiting;
+
+    let result = proc.on_cycle_start(&mut ctx, 100).unwrap();
+
+    assert!(result.is_empty());
+    assert_eq!(ctx.state, ManagerState::Exited);
+    assert!(ctx.state_changed);
 }
 
 #[test]

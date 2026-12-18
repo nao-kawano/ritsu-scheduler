@@ -27,9 +27,11 @@ import { useExecutionLog } from '../composables/useExecutionLog';
 import { useTimeScale } from '../composables/useTimeScale';
 import { useAnalyzeModeLayout } from '../composables/useAnalyzeModeLayout';
 import { useCanvasRender } from '../composables/useCanvasRender';
+import { useStatsPanel } from '../composables/useStatsPanel';
 import { getSimulationCycles, getMaxStartCycle, getSteadyPeriod, mapToTemplateCycle, groupPlansByAnchorCycle, filterVisibleActualCycles } from '../utils/cycle';
 import { mapPlansByInstanceId } from '../utils/simulation';
-import { formatUsAsMs, formatDeltaUsAsMs } from '../utils/format';
+import { formatUsAsMs, formatDeltaUsAsMs, formatCid } from '../utils/format';
+import { formatAbortReasonLabel, isAbnormalAbortReason } from '../utils/stats';
 import type { ActualExecution, ActualInstantEvent, ActualCycle } from '../types/analyze';
 import type { ThemeStyles } from '../types/canvas';
 
@@ -41,7 +43,8 @@ const { plannedExecutionsAnalyzeMode } = useSimulation();
 const { logSummaryAnalyzeMode, logRangeDataAnalyzeMode, fetchLogRange } = useExecutionLog();
 const { pxPerCycle, cycleTimeUs, pxPerUs } = useTimeScale();
 const { totalCycles, totalWidth, gridInfo } = useAnalyzeModeLayout();
-const { getThemeStyles, prepareCanvas, renderTimelineHeader, renderBackgroundGrid, renderActualCycleLines } = useCanvasRender();
+const { getThemeStyles, prepareCanvas, renderTimelineHeader, renderBackgroundGrid, renderActualCycleLines, renderAbortLines } = useCanvasRender();
+const { openSystem } = useStatsPanel();
 
 // -----------------------------------------------------------------------------
 // Props & Emits
@@ -79,6 +82,18 @@ interface HitEventItem {
   cycle: number;
 }
 
+/**
+ * Header marker projection for a timestamped session-termination (ABORT) event.
+ */
+interface AbortHeaderPin {
+  key: string;
+  x: number;
+  align: 'center' | 'left' | 'right';
+  isAbnormal: boolean;
+  title: string;
+  ariaLabel: string;
+}
+
 // -----------------------------------------------------------------------------
 // Constants & Layout
 
@@ -87,6 +102,7 @@ const PLAN_RECT_HEIGHT = 46;  // Outer planned execution box height (matching Cr
 const ACTUAL_RECT_HEIGHT = 28; // Inner solid actual execution bar height
 const EVENT_DIAMOND_RADIUS_PX = 8; // Radius of instant event diamond marker in pixels
 const HIT_RADIUS_PX = 8;       // Hit detection radius for instant event markers in pixels
+const ABORT_PIN_EDGE_THRESHOLD_PX = 28; // Edge margin for aligning header ABORT pins within timeline bounds
 
 // -----------------------------------------------------------------------------
 // Local State & Computed
@@ -199,6 +215,46 @@ const plansByInstanceId = computed(() => {
 const totalContentHeight = computed(() => {
   const count = activeConfig.value.client_configs.length + 1;
   return count * ROW_HEIGHT;
+});
+
+/**
+ * Project timestamped ABORT events onto timeline header pins with edge-aware alignment.
+ */
+const abortHeaderPins = computed<AbortHeaderPin[]>(() => {
+  const aborts = logSummaryAnalyzeMode.value?.abort_events;
+  if (!aborts || aborts.length === 0 || pxPerUs.value <= 0) {
+    return [];
+  }
+
+  const pins: AbortHeaderPin[] = [];
+  for (let idx = 0; idx < aborts.length; idx++) {
+    const evt = aborts[idx];
+    if (evt.time_us === null) continue;
+
+    const x = Math.max(0, Math.min(totalWidth.value, Math.floor(evt.time_us * pxPerUs.value)));
+    let align: AbortHeaderPin['align'] = 'center';
+    if (x < ABORT_PIN_EDGE_THRESHOLD_PX) {
+      align = 'left';
+    } else if (totalWidth.value - x < ABORT_PIN_EDGE_THRESHOLD_PX) {
+      align = 'right';
+    }
+
+    const reasonLabel = formatAbortReasonLabel(evt.reason);
+    const summary = evt.cid !== null
+      ? `${reasonLabel} (${formatCid(evt.cid, cidToClientName.value.get(evt.cid))})`
+      : reasonLabel;
+
+    pins.push({
+      key: `${evt.log_line_no}-${idx}`,
+      x,
+      align,
+      isAbnormal: isAbnormalAbortReason(evt.reason),
+      title: `${summary} — Click to open System Statistics`,
+      ariaLabel: `Session termination: ${summary}. Open System Statistics`
+    });
+  }
+
+  return pins;
 });
 
 // --- Tooltip Placement ---
@@ -712,6 +768,20 @@ const renderContent = (styles: ThemeStyles) => {
 
   renderPlanBoxes(ctx, scrollLeft, scrollTop, width, height, styles, cidToRowIndex.value);
   renderActualBars(ctx, scrollLeft, scrollTop, width, height, styles, cidToRowIndex.value);
+
+  // Render session-termination (ABORT) vertical dashed lines over bars but beneath instant event markers
+  const abortEvents = logSummaryAnalyzeMode.value?.abort_events;
+  if (abortEvents && abortEvents.length > 0 && pxPerUs.value > 0) {
+    renderAbortLines(ctx, {
+      scrollLeft,
+      width,
+      height,
+      abortEvents,
+      pxPerUs: pxPerUs.value,
+      styles
+    });
+  }
+
   renderInstantEvents(ctx, scrollLeft, scrollTop, width, height, styles, cidToRowIndex.value);
 };
 
@@ -866,6 +936,13 @@ const onMouseLeave = () => {
   tooltipPos.value = null;
 };
 
+/**
+ * Open the System Statistics inspector when clicking a timeline header ABORT pin.
+ */
+const onAbortPinClick = (): void => {
+  openSystem('stats');
+};
+
 // -----------------------------------------------------------------------------
 // Watchers & Reactive Triggers
 
@@ -1000,6 +1077,14 @@ defineExpose({
     <div class="timeline-header sb-hide-all sb-pad-v" ref="headerScrollEl">
       <div class="header-content" :style="{ width: totalWidth + 'px', height: '100%' }">
         <canvas ref="headerCanvasEl" class="canvas-layer"></canvas>
+
+        <!-- Session Termination (ABORT) Header Pins -->
+        <button v-for="pin in abortHeaderPins" :key="pin.key" type="button" class="abort-pin"
+          :class="['align-' + pin.align, pin.isAbnormal ? 'is-abnormal' : 'is-normal']"
+          :style="{ left: pin.x + 'px' }" :title="pin.title" :aria-label="pin.ariaLabel" @click="onAbortPinClick">
+          <span class="abort-pin-badge">ABORT</span>
+          <span class="abort-pin-arrow" aria-hidden="true"></span>
+        </button>
       </div>
     </div>
 
@@ -1191,6 +1276,44 @@ defineExpose({
   z-index: 1;
   display: block;
   pointer-events: auto;
+}
+
+/* --- Abort Header Pins --- */
+
+.abort-pin {
+  position: absolute;
+  bottom: 1px;
+  z-index: 2;
+  display: inline-flex;
+  flex-direction: column;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.abort-pin-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background-color: var(--abort-pin-bg);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+  color: var(--abort-pin-fg);
+}
+
+.abort-pin-arrow {
+  width: 0;
+  height: 0;
+  border-top: 5px solid var(--abort-pin-bg);
+  border-right: 4px solid transparent;
+  border-left: 4px solid transparent;
 }
 
 /* -----------------------------------------------------------------------------
@@ -1408,5 +1531,52 @@ defineExpose({
 
 .timeline-scroll.has-hover .canvas-layer {
   cursor: pointer;
+}
+
+/* --- Abort Pin States --- */
+
+.abort-pin.align-center {
+  align-items: center;
+  transform: translateX(-50%);
+}
+
+.abort-pin.align-left {
+  align-items: flex-start;
+  transform: translateX(0);
+}
+
+.abort-pin.align-left .abort-pin-arrow {
+  margin-left: 1px;
+}
+
+.abort-pin.align-right {
+  align-items: flex-end;
+  transform: translateX(-100%);
+}
+
+.abort-pin.align-right .abort-pin-arrow {
+  margin-right: 1px;
+}
+
+.abort-pin.is-abnormal {
+  --abort-pin-bg: var(--rt-color-error);
+  --abort-pin-fg: var(--rt-color-on-error);
+}
+
+.abort-pin.is-normal {
+  --abort-pin-bg: var(--rt-color-event-exit);
+  --abort-pin-fg: var(--rt-color-on-event-exit);
+}
+
+.abort-pin:hover {
+  z-index: 3;
+  filter: brightness(1.08);
+}
+
+.abort-pin:focus-visible {
+  z-index: 3;
+  border-radius: 3px;
+  outline: 2px solid var(--rt-color-primary);
+  outline-offset: 1px;
 }
 </style>

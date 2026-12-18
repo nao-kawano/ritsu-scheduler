@@ -16,9 +16,12 @@
 import {
   ANOMALY_EVENT_LABELS,
   ANOMALY_EVENT_TYPES,
+  type AbortEvent,
+  type AbortReason,
   type AnomalyEventType
 } from '../types/analyze';
 import type { AnomalyCountFields, AnomalySeverity } from '../types/stats';
+import { formatCid } from './format';
 
 /**
  * Frozen zero-initialized anomaly event count map used as a non-null fallback.
@@ -80,6 +83,56 @@ export function formatAnomalySummary(counts: AnomalyCountFields): string {
     if (byType[type] > 0) {
       parts.push(`${ANOMALY_EVENT_LABELS[type]}: ${byType[type]}`);
     }
+  }
+  return parts.join(', ');
+}
+
+/**
+ * Returns true if the abort reason represents an abnormal termination (timeouts, fail-safe, or unknown).
+ */
+export function isAbnormalAbortReason(reason: AbortReason): boolean {
+  return reason !== 'shutdown' && reason !== 'cycle_limit_reached';
+}
+
+/**
+ * Formats a machine-readable abort reason into a concise human-readable label.
+ */
+export function formatAbortReasonLabel(reason: AbortReason): string {
+  if (typeof reason === 'object') {
+    return reason.unknown || 'Unknown';
+  }
+  switch (reason) {
+    case 'cycle_limit_reached':
+      return 'Cycle Limit';
+    case 'shutdown':
+      return 'Shutdown';
+    case 'startup_timeout':
+      return 'Startup Timeout';
+    case 'fail_safe':
+      return 'Fail-Safe';
+    case 'shutdown_timeout':
+      return 'Shutdown Timeout';
+  }
+}
+
+/**
+ * Returns true if any recorded abort event indicates an abnormal session termination.
+ */
+export function hasAbnormalAbort(abortEvents: readonly AbortEvent[]): boolean {
+  return abortEvents.some(evt => isAbnormalAbortReason(evt.reason));
+}
+
+/**
+ * Formats abnormal abort events into a concise summary string for header tooltips.
+ */
+export function formatAbortSummary(abortEvents: readonly AbortEvent[]): string {
+  const parts: string[] = [];
+  for (const evt of abortEvents) {
+    if (!isAbnormalAbortReason(evt.reason)) {
+      continue;
+    }
+    const label = formatAbortReasonLabel(evt.reason);
+    parts.push(evt.cid !== null ? `${label} (${formatCid(evt.cid)})` : label);
   }
   return parts.join(', ');
 }

@@ -1,0 +1,37 @@
+[server_config]
+cycle_time_ms = 50
+startup_timeout_ms = 5000
+shutdown_timeout_ms = 2000
+stats_interval_cycle = 200
+
+[server_config.transport]
+type = "udp"
+addr = "127.0.0.1"
+port = 7906
+
+[[client_configs]]
+client_id = 10
+start_cycle = 0
+interval = 2
+offset = 0
+depends = []
+max_consecutive_faults = 3
+expected_duration_ms = 15
+
+[[client_configs]]
+client_id = 11
+start_cycle = 0
+interval = 2
+offset = 0
+depends = [10]
+max_consecutive_faults = 0
+expected_duration_ms = 20
+
+[[client_configs]]
+client_id = 20
+start_cycle = 0
+interval = 2
+offset = 1
+depends = []
+max_consecutive_faults = 0
+expected_duration_ms = 40

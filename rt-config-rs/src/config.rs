@@ -102,6 +102,14 @@ fn default_log_file_level() -> String {
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub struct ServerConfig {
     pub cycle_time_ms: u32,
+
+    /// Startup wait timeout in milliseconds while in Starting state. 0 disables the timeout.
+    #[serde(default)]
+    pub startup_timeout_ms: u32,
+    /// Shutdown wait timeout in milliseconds while in Exiting state. 0 disables the timeout.
+    #[serde(default)]
+    pub shutdown_timeout_ms: u32,
+
     #[serde(default)]
     pub stats_interval_cycle: u32,
 
@@ -124,6 +132,8 @@ impl Default for ServerConfig {
     fn default() -> Self {
         Self {
             cycle_time_ms: 50,
+            startup_timeout_ms: 0,
+            shutdown_timeout_ms: 0,
             stats_interval_cycle: 0,
             log_level: default_log_level(),
             log_file_dir: String::new(),
@@ -184,6 +194,10 @@ pub struct ClientConfig {
     pub interval: u8,
     pub offset: u8,
     pub depends: Vec<u16>,
+
+    /// Maximum allowed consecutive fault cycles (Overrun / Late / Skip). 0 disables fail-safe.
+    #[serde(default)]
+    pub max_consecutive_faults: u8,
 
     #[serde(default)]
     pub display_name: String,
@@ -255,6 +269,7 @@ pub struct ClientConfigBuilder {
     interval: u8,
     offset: u8,
     depends: Vec<u16>,
+    max_consecutive_faults: u8,
     display_name: String,
     expected_duration_ms: u32,
 }
@@ -267,6 +282,7 @@ impl ClientConfigBuilder {
             interval,
             offset: 0,
             depends: Vec::new(),
+            max_consecutive_faults: 0,
             display_name: String::new(),
             expected_duration_ms: 0,
         }
@@ -287,6 +303,11 @@ impl ClientConfigBuilder {
         self
     }
 
+    pub fn max_consecutive_faults(mut self, count: u8) -> Self {
+        self.max_consecutive_faults = count;
+        self
+    }
+
     pub fn display_name(mut self, name: impl Into<String>) -> Self {
         self.display_name = name.into();
         self
@@ -304,6 +325,7 @@ impl ClientConfigBuilder {
             interval: self.interval,
             offset: self.offset,
             depends: self.depends,
+            max_consecutive_faults: self.max_consecutive_faults,
             display_name: self.display_name,
             expected_duration_ms: self.expected_duration_ms,
         };

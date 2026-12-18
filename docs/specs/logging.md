@@ -18,7 +18,7 @@ The server outputs logs in the following structured format:
 | Level | Description | Usage Examples |
 | :--- | :--- | :--- |
 | **ERROR** | Critical failures that prevent the server from continuing. | Port binding failure, configuration corruption. |
-| **WARN** | Abnormal conditions that require attention but allow the server to continue. | `OVERRUN`, `LATE`, `SKIP`, `Retransmit`. |
+| **WARN** | Abnormal conditions that require attention, including timeout or fail-safe aborts. | `OVERRUN`, `LATE`, `SKIP`, `Retransmit`, `ABORT` (timeout / fail-safe / cycle limit). |
 | **INFO** | Significant system lifecycle events. | Server Start/Stop, Client Join/Exit, Major State transitions. |
 | **DEBUG** | Standard operational events and scheduling decisions. | Cycle Start, Client Start/Done, `<STAT>` transitions. |
 | **TRACE** | Detailed internal processing and raw message content. | Raw packet hex, internal function entries. |
@@ -29,8 +29,8 @@ To ensure logs are easily searchable, use the following fixed-width formats for 
 
 - **ClientID (CID):** `CID:{:03}` (e.g., `CID:010`)
 - **MessageID (MID):** `MID:{}` (e.g., `MID:3`)
-- **Cycle Number (CYC):** `CYC:{:012}` (e.g., `CYC:000000000042`)
-  - Represents the current `running_cycle`.
+- **Cycle Number (CYC):** `CYC:{:012}` (e.g., `CYC:000000000042`, or `CYC:-00000000001` before cycle 0 during `Starting`)
+  - Represents the current `running_cycle` (`-1` while in `Starting` before the first running cycle starts).
 
 ## Action Tags
 
@@ -77,13 +77,19 @@ For state changes, use the `{Before} -> {After}` format. Use prefixes to disting
 - **Discrete Event:** `CID:010 MID:1 JOIN`
 
 ### System-level Events
-For global events like cycle starts or server-initiated aborts, `MID` and `CID` are omitted or set to N/A.
+For global events like cycle starts or server-initiated aborts, top-level `MID` and `CID` fields are omitted (except for `CID` inside `FailSafe` abort details).
 
 `<STAT> CYC:{RunningCycle} {Event} ({Details})`
 
 - **Cycle Start:** `<STAT> CYC:000000000008 START`
 - **Manager Transition:** `<STAT> CYC:000000000008 [Manager] Starting -> Running`
-- **Server Abort:** `<STAT> CYC:000000000008 ABORT (Reason: CycleLimitReached)`
+- **Server Abort (`INFO`):**
+  - `<STAT> CYC:000000000008 ABORT (Reason: Shutdown)` *(or `CYC:-00000000001` when triggered during `Starting`)*
+- **Server Abort (`WARN`):**
+  - `<STAT> CYC:000000000008 ABORT (Reason: CycleLimitReached)`
+  - `<STAT> CYC:-00000000001 ABORT (Reason: StartupTimeout)`
+  - `<STAT> CYC:000000000042 ABORT (Reason: FailSafe, CID:010)`
+  - `<STAT> CYC:000000000042 ABORT (Reason: ShutdownTimeout)` *(or `CYC:-00000000001` if triggered after `StartupTimeout`)*
 
 ## Asynchronous File Logging & Performance
 

@@ -20,8 +20,8 @@ use rt_config::SchedulerConfig;
 
 use crate::log_store::LogStore;
 use crate::types::{
-    ActualCycle, ActualExecution, ActualInstantEvent, ActualMetricPoint, AnomalyEventItem,
-    ExecutionStatus, InstantEventType, LogSummary,
+    AbortEvent, AbortReason, ActualCycle, ActualExecution, ActualInstantEvent, ActualMetricPoint,
+    AnomalyEventItem, ExecutionStatus, InstantEventType, LogSummary,
 };
 
 use chrono::NaiveDateTime;
@@ -68,6 +68,7 @@ struct LogParserContext {
     executions_by_cid: HashMap<u16, Vec<ActualExecution>>,
     instant_events_by_cid: HashMap<u16, Vec<ActualInstantEvent>>,
     anomaly_events: Vec<AnomalyEventItem>,
+    abort_events: Vec<AbortEvent>,
     metrics: Vec<ActualMetricPoint>,
     cycles: Vec<ActualCycle>,
 
@@ -95,6 +96,7 @@ impl LogParserContext {
             executions_by_cid: HashMap::new(),
             instant_events_by_cid: HashMap::new(),
             anomaly_events: Vec::new(),
+            abort_events: Vec::new(),
             metrics: Vec::new(),
             cycles: Vec::new(),
 
@@ -155,6 +157,31 @@ impl LogParserContext {
         }
 
         Ok(())
+    }
+
+    /// Handles a system-wide session termination (`<STAT> ... ABORT (...)`) entry.
+    fn handle_abort_event(&mut self, stat_body: &str, timestamp_us: Option<i64>) {
+        let cycle = extract_field::<i64>(stat_body, "CYC:").unwrap_or(0);
+        let reason = parse_abort_reason(stat_body);
+        let cid = extract_field::<u16>(stat_body, "CID:");
+
+        // Only record a relative timeline timestamp once Cycle 0 START has anchored origin_time_us.
+        let time_us = match (timestamp_us, self.origin_time_us) {
+            (Some(_), Some(_)) => {
+                let rel_us = calculate_relative_us(timestamp_us, self.origin_time_us);
+                self.last_log_us = self.last_log_us.max(rel_us);
+                Some(rel_us)
+            }
+            _ => None,
+        };
+
+        self.abort_events.push(AbortEvent {
+            log_line_no: self.line_no,
+            cycle,
+            time_us,
+            reason,
+            cid,
+        });
     }
 
     /// Handles client-specific state transitions.
@@ -354,6 +381,7 @@ impl LogParserContext {
             total_duration_us,
             total_cycles,
             stats,
+            abort_events: self.abort_events,
             is_truncated: self.is_truncated,
         };
 
@@ -397,6 +425,12 @@ pub fn parse_log<R: BufRead>(reader: R) -> Result<LogStore, String> {
                 continue;
             }
 
+            // Evaluate ABORT before CID extraction so FailSafe entries with CID:XXX are not treated as client stats.
+            if is_abort_event(stat_body) {
+                ctx.handle_abort_event(stat_body, timestamp_us);
+                continue;
+            }
+
             if let Some(cid) = extract_field::<u16>(stat_body, "CID:") {
                 ctx.handle_client_stat(cid, stat_body, timestamp_us);
                 continue;
@@ -436,12 +470,40 @@ fn extract_stat_body(line: &str) -> Option<&str> {
         .map(|pos| line[pos + TAG_STAT.len()..].trim())
 }
 
-/// Checks if the state message indicates a cycle start event.
+/// Checks if the state message indicates a cycle start event (`CYC:<n> START`).
 fn is_cycle_start(stat_body: &str) -> bool {
-    !stat_body.contains("[Manager]")
-        && !stat_body.contains("CID:")
-        && stat_body.contains("CYC:")
-        && stat_body.contains("START")
+    let mut tokens = stat_body.split_whitespace();
+    matches!(
+        (tokens.next(), tokens.next(), tokens.next()),
+        (Some(cyc), Some("START"), None) if cyc.starts_with("CYC:")
+    )
+}
+
+/// Checks if the state message indicates a system-wide session abort entry (`CYC:<n> ABORT (...)`).
+fn is_abort_event(stat_body: &str) -> bool {
+    let mut tokens = stat_body.split_whitespace();
+    matches!(
+        (tokens.next(), tokens.next()),
+        (Some(cyc), Some("ABORT")) if cyc.starts_with("CYC:")
+    ) && stat_body.contains(" ABORT (")
+}
+
+/// Parses the `Reason:` token inside a `<STAT> ... ABORT (...)` entry.
+fn parse_abort_reason(stat_body: &str) -> AbortReason {
+    let Some(pos) = stat_body.find("Reason:") else {
+        return AbortReason::Unknown(String::new());
+    };
+    let rest = stat_body[pos + "Reason:".len()..].trim_start();
+    let end = rest.find([',', ')']).unwrap_or(rest.len());
+    let raw = rest[..end].trim_end();
+    match raw {
+        "CycleLimitReached" => AbortReason::CycleLimitReached,
+        "Shutdown" => AbortReason::Shutdown,
+        "StartupTimeout" => AbortReason::StartupTimeout,
+        "FailSafe" => AbortReason::FailSafe,
+        "ShutdownTimeout" => AbortReason::ShutdownTimeout,
+        other => AbortReason::Unknown(other.to_string()),
+    }
 }
 
 /// Records concurrency metric point with same-timestamp deduplication.
@@ -479,12 +541,18 @@ fn calculate_relative_us(timestamp_us: Option<i64>, origin_us: Option<i64>) -> u
 }
 
 /// Extracts a parsed value of type T following a specified key (e.g., "CYC:", "CID:").
+/// Supports an optional leading '-' so signed fields like `CYC:-00000000001` can be parsed.
 fn extract_field<T: std::str::FromStr>(s: &str, key: &str) -> Option<T> {
     let pos = s.find(key)?;
     let start = pos + key.len();
-    let end = s[start..]
+    let rest = &s[start..];
+    let digit_offset = if rest.starts_with('-') { 1 } else { 0 };
+    let end_in_rest = rest[digit_offset..]
         .find(|c: char| !c.is_ascii_digit())
-        .map(|p| start + p)
-        .unwrap_or(s.len());
-    s[start..end].parse::<T>().ok()
+        .map(|p| digit_offset + p)
+        .unwrap_or(rest.len());
+    if end_in_rest == digit_offset {
+        return None;
+    }
+    rest[..end_in_rest].parse::<T>().ok()
 }

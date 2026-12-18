@@ -41,8 +41,43 @@ impl ManagerProc for ManagerProcExiting {
         }
     }
 
-    fn on_cycle_start(&self, _context: &mut ManagerContext, _global_cycle: u64) -> EventResult {
-        trace!("on_cycle_start (nop)");
+    fn on_cycle_start(&self, context: &mut ManagerContext, _global_cycle: u64) -> EventResult {
+        if context.shutdown_timeout_ms == 0 {
+            trace!("on_cycle_start (nop)");
+            return Ok(vec![]);
+        }
+        let Some(exiting_start_at) = context.stats.exiting_start_at else {
+            trace!("on_cycle_start (nop)");
+            return Ok(vec![]);
+        };
+        let elapsed = exiting_start_at.elapsed();
+        let timeout = std::time::Duration::from_millis(context.shutdown_timeout_ms as u64);
+        if elapsed < timeout {
+            trace!("on_cycle_start (nop)");
+            return Ok(vec![]);
+        }
+
+        // Collect remaining clients in deterministic CID order for diagnostics.
+        let remaining_clients: Vec<String> = context
+            .sorted_cids
+            .iter()
+            .filter_map(|&cid| {
+                let client = context.clients.get(&cid)?;
+                (client.state != ClientState::None)
+                    .then(|| format!("CID:{:03}({:?})", cid, client.state))
+            })
+            .collect();
+        warn!(
+            "Shutdown timeout exceeded ({}ms >= {}ms), remaining clients: [{}]",
+            elapsed.as_millis(),
+            context.shutdown_timeout_ms,
+            remaining_clients.join(", ")
+        );
+        warn!(
+            "<STAT> CYC:{:012} ABORT (Reason: ShutdownTimeout)",
+            context.running_cycle
+        );
+        context.set_state(ManagerState::Exited);
         Ok(vec![])
     }
 

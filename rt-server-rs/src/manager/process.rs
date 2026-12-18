@@ -85,7 +85,11 @@ pub trait ManagerProc {
             ManagerState::Running => { /* ok */ }
             _ => return Ok(vec![]),
         }
-        // send exit to ready clients.
+        // Emit unified ABORT log and notify ready clients before transitioning.
+        info!(
+            "<STAT> CYC:{:012} ABORT (Reason: Shutdown)",
+            context.running_cycle
+        );
         let mut responses: Vec<Message> = Vec::new();
         context.exit_reason = Some(vec![("reason".to_string(), "Shutdown".to_string())]);
         self.going_to_exit(context, &mut responses);

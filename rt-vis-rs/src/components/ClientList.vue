@@ -27,7 +27,12 @@ import { useSimulation } from '../composables/useSimulation';
 import { useExecutionLog } from '../composables/useExecutionLog';
 import { useStatsPanel } from '../composables/useStatsPanel';
 import { formatCid } from '../utils/format';
-import { formatAnomalySummary, getAnomalySeverity } from '../utils/stats';
+import {
+  formatAbortSummary,
+  formatAnomalySummary,
+  getAnomalySeverity,
+  hasAbnormalAbort
+} from '../utils/stats';
 import type { ClientStats } from '../types/analyze';
 import type { ClientConfigUI } from '../types/config';
 import type { AnomalySeverity } from '../types/stats';
@@ -83,6 +88,20 @@ const draggingIndex = ref<number | null>(null);
 const targetIndex = ref<number | null>(null);
 
 // --- Statistics & Row Lookup ---
+
+const hasAbnormalSessionAbort = computed<boolean>(() => {
+  const aborts = logSummaryAnalyzeMode.value?.abort_events;
+  return aborts ? hasAbnormalAbort(aborts) : false;
+});
+
+const abnormalSessionAbortTitle = computed<string>(() => {
+  const aborts = logSummaryAnalyzeMode.value?.abort_events;
+  if (!aborts) {
+    return '';
+  }
+  const summary = formatAbortSummary(aborts);
+  return summary ? `Abnormal Termination: ${summary} (Click to view System Stats)` : '';
+});
 
 const clientRows = computed<ClientCardRow[]>(() => {
   const statsByCid = new Map<number, ClientStats>();
@@ -289,12 +308,20 @@ defineExpose({ scrollEl });
   <aside class="client-list-pane" :key="activeConfig.sessionId">
     <div class="pane-header">
       <span>Clients</span>
-      <button v-if="mode === 'Analyze'" type="button" class="rt-icon-btn"
-        :class="{ 'is-active': isTargetActive('system') }" :disabled="!logSummaryAnalyzeMode"
-        :title="logSummaryAnalyzeMode ? 'System Statistics (All Clients)' : 'Load a log file to view statistics'"
-        aria-label="System Statistics" @click="openSystem('stats')">
-        <AppIcon name="stats" />
-      </button>
+      <div v-if="mode === 'Analyze'" class="header-actions">
+        <!-- Optional left slot: abnormal session termination alert icon -->
+        <button v-if="hasAbnormalSessionAbort" type="button" class="rt-icon-btn card-anomaly-btn is-anomaly-error"
+          :title="abnormalSessionAbortTitle" aria-label="Abnormal Session Termination" @click="openSystem('stats')">
+          <AppIcon name="anomaly" />
+        </button>
+        <!-- Fixed rightmost slot: system statistics icon -->
+        <button type="button" class="rt-icon-btn" :class="{ 'is-active': isTargetActive('system') }"
+          :disabled="!logSummaryAnalyzeMode"
+          :title="logSummaryAnalyzeMode ? 'System Statistics (All Clients)' : 'Load a log file to view statistics'"
+          aria-label="System Statistics" @click="openSystem('stats')">
+          <AppIcon name="stats" />
+        </button>
+      </div>
     </div>
     <div class="scroll-area client-list-scroll sb-hide-all" ref="scrollEl">
       <div class="client-list-content" style="position: relative;">
@@ -398,6 +425,14 @@ defineExpose({ scrollEl });
   font-weight: bold;
   color: var(--rt-color-text-dim);
   text-transform: uppercase;
+}
+
+.header-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
 }
 
 /* --- Content Section --- */

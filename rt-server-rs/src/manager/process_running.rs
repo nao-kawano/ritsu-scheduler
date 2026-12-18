@@ -61,8 +61,10 @@ impl ManagerProc for ManagerProcRunning {
             self.going_to_exit(context, &mut responses);
             return Ok(responses);
         }
+
         debug!("<STAT> CYC:{:012} START", context.running_cycle);
         let mut responses: Vec<Message> = Vec::new();
+
         // update state: check and start trigger=cycle clients.
         let mut changes: Vec<ProcessStateChange> = Vec::new();
         for client_id in &context.graph_start {
@@ -76,7 +78,6 @@ impl ManagerProc for ManagerProcRunning {
                 }
             }
         }
-
         self.update_stats(context, &changes);
 
         // convert changes to response.
@@ -138,6 +139,20 @@ impl ManagerProc for ManagerProcRunning {
                     );
                 }
             }
+        }
+
+        // Evaluate per-client runtime fail-safe counters after generating cycle responses.
+        if let Some(trigger_cid) = self.evaluate_failsafe(context) {
+            warn!(
+                "<STAT> CYC:{:012} ABORT (Reason: FailSafe, CID:{:03})",
+                context.running_cycle, trigger_cid
+            );
+            context.exit_reason = Some(vec![
+                ("reason".to_string(), "FailSafe".to_string()),
+                ("cid".to_string(), format!("{:03}", trigger_cid)),
+            ]);
+            self.going_to_exit(context, &mut responses);
+            return Ok(responses);
         }
 
         if context.stats.interval_cycle > 0
@@ -264,7 +279,7 @@ impl ManagerProc for ManagerProcRunning {
 
         // convert changes to response.
         for change in changes {
-            let c = context.clients.get(&change.cid).unwrap();
+            let c = context.clients.get_mut(&change.cid).unwrap();
             match change.after {
                 ProcessState::Running => {
                     debug!(
@@ -285,8 +300,9 @@ impl ManagerProc for ManagerProcRunning {
                     );
                 }
                 ProcessState::Idle => {
-                    // normal case or retransmission.
+                    // Reset consecutive faults only on normal completion from Running to Idle.
                     if change.before == ProcessState::Running {
+                        c.consecutive_faults = 0;
                         debug!(
                             "<STAT> CYC:{:012} CID:{:03} MID:{} {:?} -> {:?}",
                             context.running_cycle,
@@ -351,6 +367,46 @@ impl ManagerProcRunning {
         let target_interval = config.interval as i64;
         let target_offset = config.offset as i64;
         process_cycle % target_interval == target_offset
+    }
+
+    /// Evaluates consecutive faults for target-cycle clients in ascending CID order and returns the first CID reaching its threshold.
+    fn evaluate_failsafe(&self, context: &mut ManagerContext) -> Option<u16> {
+        let mut trigger_cid: Option<u16> = None;
+
+        for &cid in &context.sorted_cids {
+            let Some(client) = context.clients.get_mut(&cid) else {
+                continue;
+            };
+            if client.config.max_consecutive_faults == 0
+                || !self.is_target_cycle(context.running_cycle, &client.config)
+            {
+                continue;
+            }
+            let Some(state) = context.sched.get_process_state(cid) else {
+                continue;
+            };
+            if matches!(
+                state,
+                ProcessState::Overrun | ProcessState::Late | ProcessState::Skip
+            ) {
+                client.consecutive_faults = client.consecutive_faults.saturating_add(1);
+                if client.consecutive_faults >= client.config.max_consecutive_faults {
+                    warn!(
+                        "CYC:{:012} CID:{:03} fail-safe threshold reached (state: {:?}, faults: {}/{})",
+                        context.running_cycle,
+                        cid,
+                        state,
+                        client.consecutive_faults,
+                        client.config.max_consecutive_faults
+                    );
+                    if trigger_cid.is_none() {
+                        trigger_cid = Some(cid);
+                    }
+                }
+            }
+        }
+
+        trigger_cid
     }
 
     fn update_stats(&self, context: &mut ManagerContext, changes: &[ProcessStateChange]) {

@@ -20,7 +20,7 @@
 // -----------------------------------------------------------------------------
 // Imports
 
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { useConfig } from "../composables/useConfig";
 import type { ClientConfig } from "../types/config";
 
@@ -42,7 +42,9 @@ const { selectedClientWrap, updateClient, deleteClient, closeClientEdit } = useC
 // -----------------------------------------------------------------------------
 // Constants & Layout
 
-// (none)
+const MAX_CONSECUTIVE_FAULTS_MIN = 0;
+const MAX_CONSECUTIVE_FAULTS_MAX = 255; // u8::MAX
+const UDP_SAFE_FAULTS_MIN = 4;
 
 // -----------------------------------------------------------------------------
 // Local State & Computed
@@ -74,10 +76,47 @@ if (selectedClientWrap.value) {
   dependsStr.value = draft.value?.depends.join(", ") || "";
 }
 
+// --- Validation ---
+
+const isMaxFaultsValid = computed(
+  () => draft.value !== null && isValidMaxFaults(draft.value.max_consecutive_faults)
+);
+
+const isFormValid = computed(() => isMaxFaultsValid.value);
+
+// --- Hints with Fixed Height Reservation (Layout Immobility) ---
+
+const hintMaxFaults = computed(() => {
+  if (!draft.value) {
+    return "";
+  }
+  if (!isMaxFaultsValid.value) {
+    return `Enter an integer between ${MAX_CONSECUTIVE_FAULTS_MIN} and ${MAX_CONSECUTIVE_FAULTS_MAX}`;
+  }
+  const val = draft.value.max_consecutive_faults;
+  if (val === 0) {
+    return "(= Disabled)";
+  }
+  if (val < UDP_SAFE_FAULTS_MIN) {
+    return "* Under 4 may trigger on a single UDP packet loss";
+  }
+  return "";
+});
+
 // -----------------------------------------------------------------------------
 // Methods & Logic
 
-// (none)
+/**
+ * Validates whether the given value is an integer fault threshold within [MAX_CONSECUTIVE_FAULTS_MIN, MAX_CONSECUTIVE_FAULTS_MAX].
+ */
+const isValidMaxFaults = (val: unknown): val is number => {
+  return (
+    typeof val === "number" &&
+    Number.isInteger(val) &&
+    val >= MAX_CONSECUTIVE_FAULTS_MIN &&
+    val <= MAX_CONSECUTIVE_FAULTS_MAX
+  );
+};
 
 // -----------------------------------------------------------------------------
 // Event Handlers
@@ -97,7 +136,7 @@ const onCancel = () => {
  * Includes parsing the dependency string back to a numeric array.
  */
 const onApply = () => {
-  if (!draft.value || !selectedClientWrap.value) return;
+  if (!draft.value || !selectedClientWrap.value || !isFormValid.value) return;
 
   // Convert "10, 20" string format back to [10, 20] array.
   // We ignore non-numeric entries to maintain data integrity.
@@ -174,28 +213,71 @@ onMounted(() => {
       <h3>Edit Client: CID {{ String(draft.client_id).padStart(3, '0') }}</h3>
       <form @submit.prevent="onApply">
         <div class="dialog-body">
-          <label class="rt-input-label">Name</label>
-          <input type="text" v-model="draft.display_name" maxlength="20" autofocus
-            @input="draft.display_name = draft.display_name.replace(/[^a-zA-Z0-9_-]/g, '')" placeholder="e.g. Camera"
-            class="rt-input" />
+          <div class="dialog-section-header">General</div>
 
-          <label class="rt-input-label">CID</label>
-          <input type="number" v-model="draft.client_id" min="0" required class="rt-input" />
+          <div class="form-group">
+            <label class="rt-input-label">Name</label>
+            <div class="input-wrapper">
+              <input type="text" v-model="draft.display_name" maxlength="20" autofocus
+                @input="draft.display_name = draft.display_name.replace(/[^a-zA-Z0-9_-]/g, '')"
+                placeholder="e.g. Camera" class="rt-input" />
+            </div>
+          </div>
 
-          <label class="rt-input-label">Start Cycle</label>
-          <input type="number" v-model="draft.start_cycle" min="0" required class="rt-input" />
+          <div class="form-group">
+            <label class="rt-input-label">CID</label>
+            <div class="input-wrapper">
+              <input type="number" v-model="draft.client_id" min="0" required class="rt-input" />
+            </div>
+          </div>
 
-          <label class="rt-input-label">Interval</label>
-          <input type="number" v-model="draft.interval" min="1" required class="rt-input" />
+          <div class="dialog-section-header">Scheduling</div>
 
-          <label class="rt-input-label">Offset</label>
-          <input type="number" v-model="draft.offset" min="0" required class="rt-input" />
+          <div class="form-group">
+            <label class="rt-input-label">Start Cycle</label>
+            <div class="input-wrapper">
+              <input type="number" v-model="draft.start_cycle" min="0" required class="rt-input" />
+            </div>
+          </div>
 
-          <label class="rt-input-label">Duration (ms)</label>
-          <input type="number" v-model="draft.expected_duration_ms" min="0" required class="rt-input" />
+          <div class="form-group">
+            <label class="rt-input-label">Interval</label>
+            <div class="input-wrapper">
+              <input type="number" v-model="draft.interval" min="1" required class="rt-input" />
+            </div>
+          </div>
 
-          <label class="rt-input-label">Depends</label>
-          <input type="text" v-model="dependsStr" placeholder="e.g. 10, 20" class="rt-input" />
+          <div class="form-group">
+            <label class="rt-input-label">Offset</label>
+            <div class="input-wrapper">
+              <input type="number" v-model="draft.offset" min="0" required class="rt-input" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="rt-input-label">Duration (ms)</label>
+            <div class="input-wrapper">
+              <input type="number" v-model="draft.expected_duration_ms" min="0" required class="rt-input" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="rt-input-label">Depends</label>
+            <div class="input-wrapper">
+              <input type="text" v-model="dependsStr" placeholder="e.g. 10, 20" class="rt-input" />
+            </div>
+          </div>
+
+          <div class="dialog-section-header">Fail-Safe</div>
+
+          <div class="form-group">
+            <label class="rt-input-label">Max faults</label>
+            <div class="input-wrapper">
+              <input type="number" v-model.number="draft.max_consecutive_faults" min="0" max="255" step="1" required
+                class="rt-input" :class="{ 'is-invalid': !isMaxFaultsValid }" />
+              <div class="field-hint" :class="{ 'is-error': !isMaxFaultsValid }">{{ hintMaxFaults }}</div>
+            </div>
+          </div>
         </div>
 
         <div class="dialog-actions">
@@ -205,7 +287,7 @@ onMounted(() => {
           </button>
           <div style="flex: 1"></div>
           <button type="button" class="rt-btn rt-btn-secondary" @click="onCancel">Cancel</button>
-          <button type="submit" class="rt-btn rt-btn-primary">Apply</button>
+          <button type="submit" class="rt-btn rt-btn-primary" :disabled="!isFormValid">Apply</button>
         </div>
       </form>
     </div>
@@ -221,15 +303,41 @@ onMounted(() => {
  * ----------------------------------------------------------------------------- */
 
 .dialog-content {
-  width: 440px;
+  width: 496px;
 }
 
 .dialog-body {
-  display: grid;
-  grid-template-columns: 100px 1fr;
-  align-items: center;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: 16px;
+}
+
+.form-group {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  align-items: start;
+  gap: 16px;
+  padding-left: var(--rt-spacing-m);
+}
+
+.form-group .rt-input-label {
+  padding-top: 8px;
+}
+
+.input-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field-hint {
+  min-height: 18px;
+  overflow: hidden;
+  font-size: var(--rt-font-xs);
+  line-height: 18px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--rt-color-text-dim);
 }
 
 /* -----------------------------------------------------------------------------
@@ -248,5 +356,7 @@ onMounted(() => {
  * States & Modifiers
  * ----------------------------------------------------------------------------- */
 
-/* (none) */
+.field-hint.is-error {
+  color: var(--rt-color-error);
+}
 </style>
