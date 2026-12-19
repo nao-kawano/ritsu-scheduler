@@ -138,7 +138,7 @@ fn test_on_client_ready() {
 
     // send event and check no-effect.
     let m = Message::new(MessageType::Ready, 0, 0, None).unwrap();
-    let result = proc.on_client_join(&mut ctx, &m);
+    let result = proc.on_client_ready(&mut ctx, &m);
     assert_eq!(result.is_err(), true);
     assert_eq!(check_context_changed(&ctx), false);
 }
@@ -155,7 +155,7 @@ fn test_on_client_done() {
 
     // send event and check no-effect.
     let m = Message::new(MessageType::Done, 0, 0, None).unwrap();
-    let result = proc.on_client_join(&mut ctx, &m);
+    let result = proc.on_client_done(&mut ctx, &m);
     assert_eq!(result.is_err(), true);
     assert_eq!(check_context_changed(&ctx), false);
 }
@@ -170,10 +170,14 @@ fn test_on_client_exit() {
     // setup condition.
     // do nothing.
 
-    // send event and check no-effect.
-    let m = Message::new(MessageType::Exit, 0, 0, None).unwrap();
-    let result = proc.on_client_join(&mut ctx, &m);
-    assert_eq!(result.is_err(), true);
+    // send event and check OK retransmit response without side effects.
+    let m = Message::new(MessageType::Exit, 7, 0, None).unwrap();
+    let result = proc.on_client_exit(&mut ctx, &m).unwrap();
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].mtype, MessageType::Ok);
+    assert_eq!(result[0].mid, 7);
+    assert_eq!(result[0].cid, 0);
+    assert!(result[0].extras.is_empty());
     assert_eq!(check_context_changed(&ctx), false);
 }
 
