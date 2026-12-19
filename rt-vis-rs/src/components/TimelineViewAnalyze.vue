@@ -105,7 +105,7 @@ const ROW_HEIGHT = 66;         // Fixed height of each client row in pixels (mat
 const PLAN_RECT_HEIGHT = 36;  // Outer planned execution box height
 const ACTUAL_RECT_HEIGHT = 22; // Inner solid actual execution bar height
 const EVENT_DIAMOND_RADIUS_PX = 7; // Radius of instant event diamond marker in pixels
-const HIT_RADIUS_PX = 8;       // Hit detection radius for instant event markers in pixels
+const HIT_RADIUS_PX = 14;      // Hit detection radius for instant event markers in pixels
 const ABORT_PIN_EDGE_THRESHOLD_PX = 28; // Edge margin for aligning header ABORT pins within timeline bounds
 
 // -----------------------------------------------------------------------------
@@ -887,7 +887,7 @@ const onMouseMove = (e: MouseEvent) => {
     return;
   }
 
-  // Priority 1: Instant event diamond markers (Hit Radius = 8px)
+  // Priority 1: Instant event diamond markers (within HIT_RADIUS_PX)
   const hitEvents: HitEventItem[] = [];
   for (let i = 0; i < visibleHitEvents.length; i++) {
     const item = visibleHitEvents[i];
