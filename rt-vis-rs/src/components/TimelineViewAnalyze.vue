@@ -97,10 +97,11 @@ interface AbortHeaderPin {
 // -----------------------------------------------------------------------------
 // Constants & Layout
 
-const ROW_HEIGHT = 70;         // Fixed height of each client row in pixels (matching Create Mode)
-const PLAN_RECT_HEIGHT = 46;  // Outer planned execution box height (matching Create Mode bar height)
-const ACTUAL_RECT_HEIGHT = 28; // Inner solid actual execution bar height
-const EVENT_DIAMOND_RADIUS_PX = 8; // Radius of instant event diamond marker in pixels
+/* Synchronized with App.vue: --row-height */
+const ROW_HEIGHT = 66;         // Fixed height of each client row in pixels (matching Create Mode)
+const PLAN_RECT_HEIGHT = 36;  // Outer planned execution box height
+const ACTUAL_RECT_HEIGHT = 22; // Inner solid actual execution bar height
+const EVENT_DIAMOND_RADIUS_PX = 7; // Radius of instant event diamond marker in pixels
 const HIT_RADIUS_PX = 8;       // Hit detection radius for instant event markers in pixels
 const ABORT_PIN_EDGE_THRESHOLD_PX = 28; // Edge margin for aligning header ABORT pins within timeline bounds
 
@@ -480,7 +481,7 @@ const renderPlanBoxes = (
           ctx.fillStyle = barColor;
           ctx.beginPath();
           if (typeof ctx.roundRect === 'function') {
-            ctx.roundRect(x, y, barWidth, PLAN_RECT_HEIGHT, 6);
+            ctx.roundRect(x, y, barWidth, PLAN_RECT_HEIGHT, 5);
           } else {
             ctx.rect(x, y, barWidth, PLAN_RECT_HEIGHT);
           }

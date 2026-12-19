@@ -13,8 +13,8 @@
     "windows": [
       {
         "title": "Ritsu Visualizer",
-        "width": 1280,
-        "height": 720,
+        "width": 1400,
+        "height": 780,
         "minWidth": 960,
         "minHeight": 600,
         "visible": false

@@ -81,7 +81,7 @@ const isExpanded = ref(false);
   <div class="zoom-control-container" :class="{ expanded: isExpanded }" @mouseenter="isExpanded = true"
     @mouseleave="isExpanded = false">
     <button class="rt-btn rt-btn-ghost zoom-btn-icon" @click="zoom('out')" title="Zoom Out">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3"
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3"
         stroke-linecap="round">
         <line x1="5" y1="12" x2="19" y2="12" />
       </svg>
@@ -95,7 +95,7 @@ const isExpanded = ref(false);
     </div>
 
     <button class="rt-btn rt-btn-ghost zoom-btn-icon" @click="zoom('in')" title="Zoom In">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3"
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3"
         stroke-linecap="round">
         <line x1="12" y1="5" x2="12" y2="19" />
         <line x1="5" y1="12" x2="19" y2="12" />
@@ -115,8 +115,8 @@ const isExpanded = ref(false);
 .zoom-control-container {
   display: flex;
   align-items: center;
-  height: 42px;
-  padding: 4px;
+  height: 34px;
+  padding: 3px;
   overflow: hidden;
   background-color: var(--rt-color-surface);
   border: var(--rt-border-main);
@@ -130,8 +130,8 @@ const isExpanded = ref(false);
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 50px;
-  padding: 0 4px;
+  min-width: 44px;
+  padding: 0 2px;
   /* Maintain a stable minimum width to prevent UI jitter when text changes */
   overflow: hidden;
 }
@@ -153,13 +153,13 @@ const isExpanded = ref(false);
 
 .zoom-btn-icon {
   flex-shrink: 0;
-  width: 32px;
-  height: 32px;
+  width: 26px;
+  height: 26px;
   padding: 0;
 }
 
 .zoom-text {
-  padding: 4px 8px;
+  padding: 2px 6px;
   border-radius: var(--rt-radius-s);
   font-size: var(--rt-font-s);
   font-weight: 800;

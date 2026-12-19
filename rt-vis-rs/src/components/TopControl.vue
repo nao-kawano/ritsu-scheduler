@@ -198,20 +198,28 @@ watch(() => activeConfig.value.server_config.cycle_time_ms, (newVal) => {
   z-index: 100;
   display: flex;
   flex-direction: column;
-  padding: 0 24px;
+  padding: 0 16px;
   background-color: var(--rt-color-surface);
   border-bottom: var(--rt-border-main);
 }
 
 /* --- Row Layouts --- */
 
-.top-row,
+.top-row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
 .bottom-row {
   display: flex;
   flex: 1;
   align-items: center;
   justify-content: space-between;
   width: 100%;
+  padding-left: 18px;
 }
 
 .top-row {
@@ -228,7 +236,7 @@ watch(() => activeConfig.value.server_config.cycle_time_ms, (newVal) => {
 
 .server-info-inputs {
   display: flex;
-  gap: 24px;
+  gap: 16px;
   align-items: center;
 }
 
@@ -251,18 +259,18 @@ watch(() => activeConfig.value.server_config.cycle_time_ms, (newVal) => {
 }
 
 .server-input {
-  width: 80px;
+  width: 72px;
 }
 
 .server-btn {
-  height: 34px;
+  height: 32px;
   padding: 0 14px;
   font-size: var(--rt-font-s);
 }
 
 .version-label {
-  margin-left: 8px;
-  font-size: var(--rt-font-m);
+  margin-left: 6px;
+  font-size: var(--rt-font-s);
   font-weight: normal;
   color: var(--rt-color-text-dim);
 }
@@ -271,8 +279,8 @@ watch(() => activeConfig.value.server_config.cycle_time_ms, (newVal) => {
   align-self: center;
   flex-shrink: 0;
   width: 1px;
-  height: 16px;
-  margin: 0 16px;
+  height: 14px;
+  margin: 0 12px;
   background-color: var(--rt-color-border);
 }
 
@@ -284,7 +292,7 @@ watch(() => activeConfig.value.server_config.cycle_time_ms, (newVal) => {
 }
 
 .indicator-label {
-  font-size: var(--rt-font-m);
+  font-size: var(--rt-font-sm);
   color: var(--rt-color-text-dim);
   white-space: nowrap;
   user-select: none;
@@ -293,7 +301,7 @@ watch(() => activeConfig.value.server_config.cycle_time_ms, (newVal) => {
 .indicator-value {
   max-width: 380px;
   overflow: hidden;
-  font-size: var(--rt-font-m);
+  font-size: var(--rt-font-sm);
   font-weight: 600;
   color: var(--rt-color-text);
   text-overflow: ellipsis;

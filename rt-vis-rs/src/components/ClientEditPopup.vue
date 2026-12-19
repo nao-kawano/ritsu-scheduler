@@ -303,38 +303,38 @@ onMounted(() => {
  * ----------------------------------------------------------------------------- */
 
 .dialog-content {
-  width: 496px;
+  width: 456px;
 }
 
 .dialog-body {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
 }
 
 .form-group {
   display: grid;
-  grid-template-columns: 112px 1fr;
+  grid-template-columns: 104px 1fr;
   align-items: start;
-  gap: 16px;
-  padding-left: var(--rt-spacing-m);
+  gap: 12px;
+  padding-left: 12px;
 }
 
 .form-group .rt-input-label {
-  padding-top: 8px;
+  padding-top: 7px;
 }
 
 .input-wrapper {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .field-hint {
-  min-height: 18px;
+  min-height: 15px;
   overflow: hidden;
   font-size: var(--rt-font-xs);
-  line-height: 18px;
+  line-height: 15px;
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--rt-color-text-dim);

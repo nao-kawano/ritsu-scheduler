@@ -451,6 +451,7 @@ defineExpose({ scrollEl });
   overflow-x: hidden;
   overflow-y: scroll;
   overscroll-behavior: none;
+  background-color: var(--rt-color-surface);
 }
 
 .client-row-wrapper {
@@ -458,11 +459,15 @@ defineExpose({ scrollEl });
   display: flex;
   align-items: center;
   height: var(--row-height);
-  padding: 5px 12px;
-  gap: 4px;
+  padding: 4px 10px 4px 2px;
+  gap: 2px;
 
   /* Border/Background */
   border-bottom: var(--rt-border-main);
+}
+
+.client-row-wrapper.add-btn-row {
+  padding: 4px 10px;
 }
 
 /* --- Client Card Layout --- */
@@ -473,7 +478,7 @@ defineExpose({ scrollEl });
   justify-content: center;
   width: 100%;
   height: 100%;
-  padding: 4px 12px;
+  padding: 4px 10px;
   background-color: var(--rt-color-surface);
   border: 1px solid var(--rt-color-border);
   border-radius: var(--rt-radius-m);
@@ -490,8 +495,9 @@ defineExpose({ scrollEl });
 .card-header .cid {
   width: 100%;
   overflow: hidden;
-  font-size: var(--rt-font-m);
+  font-size: var(--rt-font-sm);
   font-weight: 600;
+  line-height: 1.25;
   color: var(--rt-color-text);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -510,7 +516,7 @@ defineExpose({ scrollEl });
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
-  margin-top: 1px;
+  margin-top: 0;
 }
 
 .card-meta {
@@ -524,6 +530,7 @@ defineExpose({ scrollEl });
 .card-meta .details {
   overflow: hidden;
   font-size: var(--rt-font-xs);
+  line-height: 1.25;
   color: var(--rt-color-text-dim);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -533,6 +540,7 @@ defineExpose({ scrollEl });
   overflow: hidden;
   font-size: var(--rt-font-xs);
   font-weight: bold;
+  line-height: 1.25;
   color: var(--rt-color-accent);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -565,8 +573,8 @@ defineExpose({ scrollEl });
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 24px;
+  width: 22px;
+  height: 100%;
 
   /* Typography/Color */
   color: var(--rt-color-text-dim);
@@ -578,10 +586,11 @@ defineExpose({ scrollEl });
 
 .add-btn {
   width: 100%;
-  height: 40px;
+  height: 36px;
   border: 2px dashed var(--rt-color-border);
   border-radius: var(--rt-radius-m);
-  background: transparent;
+  background-color: var(--rt-color-surface);
+  font-family: inherit;
   font-size: var(--rt-font-s);
   font-weight: bold;
   color: var(--rt-color-text-dim);

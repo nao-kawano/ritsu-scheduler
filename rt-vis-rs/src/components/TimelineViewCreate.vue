@@ -51,7 +51,9 @@ type DragMode = 'offset' | 'duration';
 // -----------------------------------------------------------------------------
 // Constants & Layout
 
-const ROW_HEIGHT = 70;   // Fixed height of each client row (px)
+/* Synchronized with App.vue: --row-height */
+const ROW_HEIGHT = 66;   // Fixed height of each client row (px)
+/* Synchronized with TimelineViewAnalyze.vue: PLAN_RECT_HEIGHT */
 const RECT_HEIGHT = 36;  // Height of the execution bar (px)
 
 // -----------------------------------------------------------------------------
@@ -241,15 +243,15 @@ const getErrors = (cid: number) => {
 
 /**
  * Limit and format configuration errors for display in the timeline.
- * Ensures that errors do not overflow the row height by capping at 4 lines.
+ * Ensures that errors do not overflow the row height by capping at 3 lines.
  */
 const getDisplayErrors = (cid: number) => {
   const allErrors = getErrors(cid);
-  if (allErrors.length <= 4) {
+  if (allErrors.length <= 3) {
     return allErrors.map(text => ({ text: `• ${text}`, isSummary: false }));
   }
-  const display = allErrors.slice(0, 3).map(text => ({ text: `• ${text}`, isSummary: false }));
-  display.push({ text: `+ ${allErrors.length - 3} more errors...`, isSummary: true });
+  const display = allErrors.slice(0, 2).map(text => ({ text: `• ${text}`, isSummary: false }));
+  display.push({ text: `+ ${allErrors.length - 2} more errors...`, isSummary: true });
   return display;
 };
 
@@ -434,11 +436,11 @@ defineExpose({
               @mousedown="firstInstances.has(exec.instance_id) && startDrag($event, exec, 'offset')">
 
               <!-- Main Bar Body -->
-              <rect :width="getPosFromUs(exec.duration_us)" :height="RECT_HEIGHT" rx="6" class="rt-exec-bar-rect" />
+              <rect :width="getPosFromUs(exec.duration_us)" :height="RECT_HEIGHT" rx="5" class="rt-exec-bar-rect" />
 
               <!-- Hatching overlay for read-only instances -->
               <rect v-if="!firstInstances.has(exec.instance_id)" :width="getPosFromUs(exec.duration_us)"
-                :height="RECT_HEIGHT" rx="6" fill="url(#hatch)" pointer-events="none" />
+                :height="RECT_HEIGHT" rx="5" fill="url(#hatch)" pointer-events="none" />
 
               <!-- Duration Handle (Visible only for editable instances) -->
               <rect v-if="firstInstances.has(exec.instance_id)" :x="getPosFromUs(exec.duration_us) - 10" y="0" width="12"
@@ -455,7 +457,7 @@ defineExpose({
             <g v-for="(clientWrap, index) in configCreateMode.client_configs" :key="'err-' + clientWrap.configId">
               <template v-if="getErrors(clientWrap.data.client_id).length > 0">
                 <text v-for="(errObj, i) in getDisplayErrors(clientWrap.data.client_id)" :key="i" x="12"
-                  :y="index * ROW_HEIGHT + 20 + (i * 16)" class="error-text-msg"
+                  :y="index * ROW_HEIGHT + 17 + (i * 15)" class="error-text-msg"
                   :class="{ 'is-summary': errObj.isSummary }">
                   {{ errObj.text }}
                 </text>

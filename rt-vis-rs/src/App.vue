@@ -194,11 +194,13 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e)
    ========================================= */
 :root {
   /* Layout Dimensions */
-  --top-height: 100px;
-  --bottom-height: 193px;
+  --top-height: 84px;
+  /* Synchronized with MetricsChartCreate/Analyze (header 36 + row 66 * 2 + sb 16 + border 1) */
+  --bottom-height: 185px;
   --left-width: 280px;
   --right-width: 360px;
-  --row-height: 70px;
+  /* Synchronized with TimelineViewCreate/Analyze (ROW_HEIGHT) and MetricsChartCreate/Analyze (METRICS_HEIGHT / ROW_HEIGHT) */
+  --row-height: 66px;
   --header-row-height: 36px;
   --sb-size: 16px;
 
@@ -214,9 +216,10 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e)
   /* Typography Scale (Pixel Grid) */
   --rt-font-xs: 11px;
   --rt-font-s: 12px;
+  --rt-font-sm: 13px;
   --rt-font-m: 14px;
   --rt-font-l: 18px;
-  --rt-font-brand: 22px;
+  --rt-font-brand: 21px;
   --rt-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
@@ -355,12 +358,12 @@ body.is-dragging-resize * {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 38px;
-  padding: 0 20px;
+  height: 32px;
+  padding: 0 16px;
   border: 1px solid transparent;
   border-radius: var(--rt-radius-m);
   font-family: inherit;
-  font-size: var(--rt-font-m);
+  font-size: var(--rt-font-sm);
   font-weight: bold;
   cursor: pointer;
   transition: background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s, filter 0.2s;
@@ -458,7 +461,7 @@ body.is-dragging-resize * {
 /* --- Toggle Switch --- */
 .rt-toggle-container {
   display: flex;
-  height: 34px;
+  height: 32px;
   padding: 3px;
   border-radius: var(--rt-radius-m);
   background: var(--rt-color-surface-header);
@@ -468,11 +471,11 @@ body.is-dragging-resize * {
 .rt-toggle-item {
   display: flex;
   align-items: center;
-  padding: 0 16px;
+  padding: 0 14px;
   border: none;
   border-radius: calc(var(--rt-radius-m) - 2px);
   background: transparent;
-  font-size: var(--rt-font-m);
+  font-size: var(--rt-font-sm);
   font-weight: 600;
   color: var(--rt-color-text-dim);
   cursor: pointer;
@@ -496,12 +499,13 @@ body.is-dragging-resize * {
 
 /* --- Form Inputs --- */
 .rt-input {
-  height: 34px;
-  padding: 0 12px;
+  height: 32px;
+  padding: 0 10px;
   border: 1px solid var(--rt-color-border);
   border-radius: var(--rt-radius-s);
   background: var(--rt-color-surface-input);
   font-family: inherit;
+  font-size: var(--rt-font-sm);
   font-weight: 500;
   color: var(--rt-color-text);
   transition: border-color 0.2s, box-shadow 0.2s;
@@ -546,8 +550,8 @@ body.is-dragging-resize * {
 }
 
 .rt-input-label {
-  font-size: var(--rt-font-m);
-  font-weight: bold;
+  font-size: var(--rt-font-sm);
+  font-weight: 600;
   color: var(--rt-color-text-dim);
 }
 
@@ -742,8 +746,8 @@ body.is-dragging-resize * {
 .dialog-content h3 {
   flex-shrink: 0;
   margin: 0;
-  padding: 32px 32px 18px;
-  font-size: var(--rt-font-l);
+  padding: 20px 24px 12px;
+  font-size: 16px;
   color: var(--rt-color-primary);
 }
 
@@ -758,7 +762,7 @@ body.is-dragging-resize * {
 .dialog-body {
   flex: 1;
   min-height: 0;
-  padding: 6px 32px;
+  padding: 6px 24px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: none;
@@ -769,9 +773,10 @@ body.is-dragging-resize * {
   grid-column: 1 / -1;
   align-items: center;
   gap: 8px;
-  margin-top: 4px;
-  padding-bottom: 6px;
+  margin-top: 8px;
+  padding-bottom: 4px;
   border-bottom: var(--rt-border-main);
+  background-color: var(--rt-color-surface);
   font-size: var(--rt-font-s);
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -783,14 +788,19 @@ body.is-dragging-resize * {
   margin-top: 0;
 }
 
+/* Keep child text containers opaque to avoid blurry font compositing during scrolling in WebKitGTK */
+.dialog-body .form-group {
+  background-color: var(--rt-color-surface);
+}
+
 .dialog-actions {
   display: flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: flex-end;
-  gap: 16px;
+  gap: 10px;
   margin-top: 0;
-  padding: 26px 32px 32px;
+  padding: 16px 24px 20px;
 }
 
 /* --- Floating Tooltips --- */
@@ -882,8 +892,8 @@ body.is-dragging-resize * {
 .floating-zoom {
   position: absolute;
   z-index: 50;
-  bottom: 24px;
-  right: 24px;
+  bottom: 16px;
+  right: calc(var(--sb-size) + 16px);
 }
 
 /* -----------------------------------------------------------------------------

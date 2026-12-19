@@ -69,10 +69,11 @@ interface MetricHoverData {
 // -----------------------------------------------------------------------------
 // Constants & Layout
 
-const ROW_HEIGHT = 70; // Height of each metric chart row in pixels (matching Create Mode)
+/* Synchronized with App.vue: --row-height */
+const ROW_HEIGHT = 66; // Height of each metric chart row in pixels (matching Create Mode)
 const METRIC_ROWS = 2; // Total metric chart rows (1: Concurrent Clients, 2: Cycle Jitter)
-const CHART_TOP_MARGIN = 10; // Top margin to prevent charts from touching top row border (px)
-const CHART_BOTTOM_MARGIN = 10; // Bottom margin to prevent charts and baselines from touching bottom row border (px)
+const CHART_TOP_MARGIN = 8; // Top margin to prevent charts from touching top row border (px)
+const CHART_BOTTOM_MARGIN = 8; // Bottom margin to prevent charts and baselines from touching bottom row border (px)
 const CHART_STROKE_WIDTH = 2; // Stroke line width for metrics chart lines (px)
 
 // -----------------------------------------------------------------------------

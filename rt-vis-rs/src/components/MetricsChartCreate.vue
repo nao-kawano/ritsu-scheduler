@@ -48,8 +48,9 @@ const { totalCycles, gridInfo, totalWidth } = useCreateModeLayout();
 // -----------------------------------------------------------------------------
 // Constants & Layout
 
-const METRICS_HEIGHT = 70; // Height of each metric chart row (px) - Matching ROW_HEIGHT in Timeline
-const CHART_TOP_MARGIN = 10; // Top margin to prevent charts from touching top row border (px)
+/* Synchronized with App.vue: --row-height */
+const METRICS_HEIGHT = 66; // Height of each metric chart row (px) - Matching ROW_HEIGHT in Timeline
+const CHART_TOP_MARGIN = 8; // Top margin to prevent charts from touching top row border (px)
 const CHART_STROKE_WIDTH = 2; // Stroke line width for step chart contour (px)
 
 // -----------------------------------------------------------------------------

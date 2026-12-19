@@ -237,9 +237,9 @@ const onJump = (timeUs: number, cid?: number): void => {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 12px;
+  gap: 6px;
   min-height: 0;
-  padding: 12px;
+  padding: 8px 12px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: none;
@@ -248,8 +248,8 @@ const onJump = (timeUs: number, cid?: number): void => {
 .stats-panel-pane .stats-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 6px;
+  padding: 7px 12px;
   border: var(--rt-border-main);
   border-radius: var(--rt-radius-m);
   background-color: var(--rt-color-surface);
@@ -495,7 +495,7 @@ const onJump = (timeUs: number, cid?: number): void => {
 
 .stats-tab-btn {
   flex: 1;
-  height: 32px;
+  height: 28px;
   padding: 0 10px;
   border: none;
   border-bottom: 2px solid transparent;
