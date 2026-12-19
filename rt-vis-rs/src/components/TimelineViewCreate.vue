@@ -26,9 +26,9 @@ import { useSimulation } from '../composables/useSimulation';
 import { useTimeScale } from '../composables/useTimeScale';
 import { useCreateModeLayout } from '../composables/useCreateModeLayout';
 import { mapPlansByInstanceId } from '../utils/simulation';
-import { formatUsAsMsInt } from '../utils/format';
 import type { ClientConfigUI } from '../types/config';
 import type { PlannedExecution } from '../types/simulation';
+import TimelineHeader from './TimelineHeader.vue';
 
 // -----------------------------------------------------------------------------
 // Global State & Composables
@@ -61,7 +61,8 @@ const RECT_HEIGHT = 36;  // Height of the execution bar (px)
 
 // --- Viewport and Scrolling ---
 
-const headerScrollEl = ref<HTMLElement | null>(null);
+const timelineHeaderRef = ref<InstanceType<typeof TimelineHeader> | null>(null);
+const headerScrollEl = computed(() => timelineHeaderRef.value?.scrollEl ?? null);
 const contentScrollEl = ref<HTMLElement | null>(null);
 
 // --- Drag & Drop Editing State ---
@@ -375,16 +376,8 @@ defineExpose({
 <template>
   <main class="timeline-pane" :key="configCreateMode.sessionId">
     <!-- Time Header (Cycle and ms markers, synced across panes) -->
-    <div class="timeline-header sb-pad-v">
-      <div class="timeline-header-scroll sb-hide-all" ref="headerScrollEl">
-        <div class="time-axis" :style="{ width: totalWidth + 'px' }">
-          <div v-for="n in totalCycles" :key="n" class="time-tick" :style="{ width: gridInfo.majorPx + 'px' }">
-            <span class="cycle-label">Cycle {{ n - 1 }}</span>
-            <span class="time-label">{{ formatUsAsMsInt((n - 1) * cycleTimeUs) }}</span>
-          </div>
-        </div>
-      </div>
-    </div>
+    <TimelineHeader ref="timelineHeaderRef" :total-width="totalWidth" :total-cycles="totalCycles"
+      :cycle-time-us="cycleTimeUs" :major-px="gridInfo.majorPx" :scroll-source-el="contentScrollEl" />
 
     <!-- Scrollable Content Area -->
     <div class="timeline">
@@ -443,8 +436,8 @@ defineExpose({
                 :height="RECT_HEIGHT" rx="5" fill="url(#hatch)" pointer-events="none" />
 
               <!-- Duration Handle (Visible only for editable instances) -->
-              <rect v-if="firstInstances.has(exec.instance_id)" :x="getPosFromUs(exec.duration_us) - 10" y="0" width="12"
-                :height="RECT_HEIGHT" class="rt-exec-handle-duration"
+              <rect v-if="firstInstances.has(exec.instance_id)" :x="getPosFromUs(exec.duration_us) - 10" y="0"
+                width="12" :height="RECT_HEIGHT" class="rt-exec-handle-duration"
                 @mousedown.stop="startDrag($event, exec, 'duration')" />
 
               <text x="8" :y="RECT_HEIGHT / 2 + 4" font-weight="bold" class="rt-exec-bar-label">
@@ -486,49 +479,6 @@ defineExpose({
   height: 100%;
   overflow: hidden;
   background-color: var(--rt-color-surface);
-}
-
-/* --- Header Section --- */
-
-.timeline-header {
-  flex-shrink: 0;
-  height: var(--header-row-height);
-  overflow: hidden;
-  background: var(--rt-color-surface-header);
-  border-bottom: var(--rt-border-main);
-}
-
-.timeline-header-scroll {
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-}
-
-.time-axis {
-  display: flex;
-  height: 100%;
-}
-
-.time-tick {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  justify-content: center;
-  height: 100%;
-  padding: 0 8px;
-  border-right: var(--rt-border-main);
-  font-size: var(--rt-font-xs);
-}
-
-.cycle-label {
-  font-weight: bold;
-  color: var(--rt-color-text);
-}
-
-.time-label {
-  opacity: 0.8;
-  font-size: var(--rt-font-xs);
-  color: var(--rt-color-text-dim);
 }
 
 /* --- Content Section --- */

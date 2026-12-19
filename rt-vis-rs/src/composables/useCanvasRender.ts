@@ -31,10 +31,10 @@ import { isAbnormalAbortReason } from '../utils/stats';
 // Types & Constants
 // =============================================================================
 
-// Layout constants for header rendering (matching DOM-based Create Mode pixel alignment)
+// Layout constants for unified timeline header canvas rendering
 const HEADER_PADDING_LEFT = (8 + 1);
-const HEADER_LABEL_CYCLE_Y = 6;
-const HEADER_LABEL_TIME_Y = 21;
+const HEADER_LINE_PITCH_PX = 14;
+const HEADER_CAP_HEIGHT_FALLBACK_RATIO = 0.72;
 const HEADER_TEXT_DIM_ALPHA = 0.8;
 
 // Layout and style constants for session-termination (ABORT) vertical dashed lines
@@ -53,7 +53,50 @@ const ABORT_LINE_ALPHA_NORMAL = 0.55;
 // Internal Helpers
 // =============================================================================
 
-// (none)
+/**
+ * Measure the cap height of the active canvas font using actual glyph bounds,
+ * falling back to a font-size ratio when unavailable.
+ */
+function measureCapHeight(ctx: CanvasRenderingContext2D, fontSizePx: string): number {
+  const metrics = ctx.measureText('H');
+  if (Number.isFinite(metrics.actualBoundingBoxAscent) && metrics.actualBoundingBoxAscent > 0) {
+    return metrics.actualBoundingBoxAscent;
+  }
+  const parsedSize = Number.parseFloat(fontSizePx);
+  const safeSize = Number.isFinite(parsedSize) && parsedSize > 0 ? parsedSize : 11;
+  return safeSize * HEADER_CAP_HEIGHT_FALLBACK_RATIO;
+}
+
+/**
+ * Compute symmetric alphabetic baseline Y coordinates for the two header labels
+ * so vertical centering remains consistent across WebView engines and OS fonts.
+ */
+function computeHeaderLabelBaselines(
+  ctx: CanvasRenderingContext2D,
+  height: number,
+  cycleFont: string,
+  timeFont: string,
+  fontSizePx: string
+): { cycleBaselineY: number; timeBaselineY: number } {
+  let cycleCapHeight = 0;
+  let timeCapHeight = 0;
+
+  ctx.save();
+  {
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = cycleFont;
+    cycleCapHeight = measureCapHeight(ctx, fontSizePx);
+    ctx.font = timeFont;
+    timeCapHeight = measureCapHeight(ctx, fontSizePx);
+  }
+  ctx.restore();
+
+  const centerY = height / 2;
+  const cycleBaselineY = Math.round(centerY - HEADER_LINE_PITCH_PX / 2 + cycleCapHeight / 2);
+  const timeBaselineY = Math.round(centerY + HEADER_LINE_PITCH_PX / 2 + timeCapHeight / 2);
+
+  return { cycleBaselineY, timeBaselineY };
+}
 
 // =============================================================================
 // Composable Implementation
@@ -167,6 +210,16 @@ export function useCanvasRender() {
     }
     ctx.restore();
 
+    const cycleFont = `bold ${styles.fontSizePx} ${styles.fontFamily}`;
+    const timeFont = `${styles.fontSizePx} ${styles.fontFamily}`;
+    const { cycleBaselineY, timeBaselineY } = computeHeaderLabelBaselines(
+      ctx,
+      height,
+      cycleFont,
+      timeFont,
+      styles.fontSizePx
+    );
+
     // Render actual cycle boundary lines & labels if actualCycles dataset is present
     if (actualCycles && actualCycles.length > 0) {
       const marginUs = safeCycleTimeUs * 2;
@@ -193,9 +246,9 @@ export function useCanvasRender() {
 
           // Cycle Label (Bold font)
           ctx.fillStyle = styles.textColor;
-          ctx.font = `bold ${styles.fontSizePx} ${styles.fontFamily}`;
-          ctx.textBaseline = 'top';
-          ctx.fillText(`Cycle ${ac.cycle}`, textX, HEADER_LABEL_CYCLE_Y);
+          ctx.font = cycleFont;
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillText(`Cycle ${ac.cycle}`, textX, cycleBaselineY);
 
           // Actual Time Label
           const formattedTime = formatUsAsMsInt(ac.start_us);
@@ -203,9 +256,9 @@ export function useCanvasRender() {
           {
             ctx.globalAlpha = HEADER_TEXT_DIM_ALPHA;
             ctx.fillStyle = styles.textDimColor;
-            ctx.font = `${styles.fontSizePx} ${styles.fontFamily}`;
-            ctx.textBaseline = 'top';
-            ctx.fillText(formattedTime, textX, HEADER_LABEL_TIME_Y);
+            ctx.font = timeFont;
+            ctx.textBaseline = 'alphabetic';
+            ctx.fillText(formattedTime, textX, timeBaselineY);
           }
           ctx.restore();
         }
@@ -223,6 +276,7 @@ export function useCanvasRender() {
 
       ctx.save();
       {
+        // Draw actual cycle boundary line
         ctx.strokeStyle = styles.borderColor;
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -230,21 +284,24 @@ export function useCanvasRender() {
         ctx.lineTo(x, height);
         ctx.stroke();
 
+        // Draw text markers with exact DOM padding
         const textX = Math.floor(x) + HEADER_PADDING_LEFT;
 
+        // Cycle Label (Bold font)
         ctx.fillStyle = styles.textColor;
-        ctx.font = `bold ${styles.fontSizePx} ${styles.fontFamily}`;
-        ctx.textBaseline = 'top';
-        ctx.fillText(`Cycle ${c}`, textX, HEADER_LABEL_CYCLE_Y);
+        ctx.font = cycleFont;
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(`Cycle ${c}`, textX, cycleBaselineY);
 
+        // Actual Time Label
         const plannedUs = c * safeCycleTimeUs;
         ctx.save();
         {
           ctx.globalAlpha = HEADER_TEXT_DIM_ALPHA;
           ctx.fillStyle = styles.textDimColor;
-          ctx.font = `${styles.fontSizePx} ${styles.fontFamily}`;
-          ctx.textBaseline = 'top';
-          ctx.fillText(formatUsAsMsInt(plannedUs), textX, HEADER_LABEL_TIME_Y);
+          ctx.font = timeFont;
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillText(formatUsAsMsInt(plannedUs), textX, timeBaselineY);
         }
         ctx.restore();
       }

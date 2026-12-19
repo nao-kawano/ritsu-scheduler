@@ -34,6 +34,7 @@ import { formatUsAsMs, formatDeltaUsAsMs, formatCid } from '../utils/format';
 import { formatAbortReasonLabel, isAbnormalAbortReason } from '../utils/stats';
 import type { ActualExecution, ActualInstantEvent, ActualCycle } from '../types/analyze';
 import type { ThemeStyles } from '../types/canvas';
+import TimelineHeader from './TimelineHeader.vue';
 
 // -----------------------------------------------------------------------------
 // Global State & Composables
@@ -43,7 +44,7 @@ const { plannedExecutionsAnalyzeMode } = useSimulation();
 const { logSummaryAnalyzeMode, logRangeDataAnalyzeMode, fetchLogRange } = useExecutionLog();
 const { pxPerCycle, cycleTimeUs, pxPerUs } = useTimeScale();
 const { totalCycles, totalWidth, gridInfo } = useAnalyzeModeLayout();
-const { getThemeStyles, prepareCanvas, renderTimelineHeader, renderBackgroundGrid, renderActualCycleLines, renderAbortLines } = useCanvasRender();
+const { getThemeStyles, prepareCanvas, renderBackgroundGrid, renderActualCycleLines, renderAbortLines } = useCanvasRender();
 const { openSystem } = useStatsPanel();
 
 // -----------------------------------------------------------------------------
@@ -110,9 +111,9 @@ const ABORT_PIN_EDGE_THRESHOLD_PX = 28; // Edge margin for aligning header ABORT
 
 // --- DOM & Canvas Element Refs ---
 
-const headerScrollEl = ref<HTMLElement | null>(null);
+const timelineHeaderRef = ref<InstanceType<typeof TimelineHeader> | null>(null);
+const headerScrollEl = computed(() => timelineHeaderRef.value?.scrollEl ?? null);
 const contentScrollEl = ref<HTMLElement | null>(null);
-const headerCanvasEl = ref<HTMLCanvasElement | null>(null);
 const contentCanvasEl = ref<HTMLCanvasElement | null>(null);
 
 // --- Rendering & Hit Test Caches ---
@@ -686,34 +687,6 @@ const renderInstantEvents = (
 // --- Canvas Viewport Renderers ---
 
 /**
- * Render sticky time header canvas using shared canvas rendering composable.
- */
-const renderHeader = (styles: ThemeStyles) => {
-  if (!headerCanvasEl.value || !headerScrollEl.value) return;
-
-  const { width, height, ctx } = prepareCanvas(headerCanvasEl.value, headerScrollEl.value);
-  if (!ctx) return;
-
-  // ALWAYS use contentScrollEl's scrollLeft as master to guarantee 100% pixel sync across panes
-  const scrollLeft = contentScrollEl.value ? contentScrollEl.value.scrollLeft : headerScrollEl.value.scrollLeft;
-
-  // Pin canvas overlay dynamically to current scroll viewport to avoid clipping or blank bleeding
-  headerCanvasEl.value.style.transform = `translate(${scrollLeft}px, 0px)`;
-
-  renderTimelineHeader(ctx, {
-    scrollLeft,
-    width,
-    height,
-    totalCycles: totalCycles.value,
-    cycleTimeUs: cycleTimeUs.value,
-    majorPx: gridInfo.value.majorPx,
-    styles,
-    actualCycles: logRangeDataAnalyzeMode.value?.actual_cycles,
-    pxPerUs: pxPerUs.value
-  });
-};
-
-/**
  * Render timeline content background grid, client row borders, plan boxes, and actual bars.
  */
 const renderContent = (styles: ThemeStyles) => {
@@ -732,6 +705,7 @@ const renderContent = (styles: ThemeStyles) => {
     if (headerScrollEl.value) {
       headerScrollEl.value.scrollLeft = maxScrollLeft;
     }
+    timelineHeaderRef.value?.render();
   }
 
   const scrollLeft = container.scrollLeft;
@@ -811,7 +785,6 @@ const renderAll = () => {
   const styles = cachedThemeStyles.value;
   if (!styles) return;
 
-  renderHeader(styles);
   renderContent(styles);
   requestVisibleLogRange();
 };
@@ -854,6 +827,7 @@ const scrollToTime = (timeUs: number, cid?: number) => {
   }
 
   // Re-render and request range data immediately even if scroll offset did not change
+  timelineHeaderRef.value?.render();
   renderAll();
 };
 
@@ -970,6 +944,7 @@ watch(pxPerUs, (newPx, oldPx) => {
     if (headerScrollEl.value) {
       headerScrollEl.value.scrollLeft = clampedScrollLeft;
     }
+    timelineHeaderRef.value?.render();
     renderAll();
   });
 });
@@ -1075,21 +1050,24 @@ defineExpose({
 <template>
   <main class="timeline-pane" :key="activeConfig.sessionId">
     <!-- Time Header Section (Cycle and time markers in Canvas overlay) -->
-    <div class="timeline-header sb-pad-v">
-      <div class="timeline-header-scroll sb-hide-all" ref="headerScrollEl">
-        <div class="header-content" :style="{ width: totalWidth + 'px', height: '100%' }">
-          <canvas ref="headerCanvasEl" class="canvas-layer"></canvas>
-
-          <!-- Session Termination (ABORT) Header Pins -->
-          <button v-for="pin in abortHeaderPins" :key="pin.key" type="button" class="abort-pin"
-            :class="['align-' + pin.align, pin.isAbnormal ? 'is-abnormal' : 'is-normal']"
-            :style="{ left: pin.x + 'px' }" :title="pin.title" :aria-label="pin.ariaLabel" @click="onAbortPinClick">
-            <span class="abort-pin-badge">ABORT</span>
-            <span class="abort-pin-arrow" aria-hidden="true"></span>
-          </button>
-        </div>
-      </div>
-    </div>
+    <TimelineHeader
+      ref="timelineHeaderRef"
+      :total-width="totalWidth"
+      :total-cycles="totalCycles"
+      :cycle-time-us="cycleTimeUs"
+      :major-px="gridInfo.majorPx"
+      :scroll-source-el="contentScrollEl"
+      :actual-cycles="logRangeDataAnalyzeMode?.actual_cycles"
+      :px-per-us="pxPerUs"
+    >
+      <!-- Session Termination (ABORT) Header Pins -->
+      <button v-for="pin in abortHeaderPins" :key="pin.key" type="button" class="abort-pin"
+        :class="['align-' + pin.align, pin.isAbnormal ? 'is-abnormal' : 'is-normal']"
+        :style="{ left: pin.x + 'px' }" :title="pin.title" :aria-label="pin.ariaLabel" @click="onAbortPinClick">
+        <span class="abort-pin-badge">ABORT</span>
+        <span class="abort-pin-arrow" aria-hidden="true"></span>
+      </button>
+    </TimelineHeader>
 
     <!-- Scrollable Content Section (Background Grid & Client Timeline) -->
     <div class="timeline">
@@ -1228,28 +1206,6 @@ defineExpose({
   height: 100%;
   overflow: hidden;
   background-color: var(--rt-color-surface);
-}
-
-/* --- Header Section --- */
-
-.timeline-header {
-  flex-shrink: 0;
-  height: var(--header-row-height);
-  overflow: hidden;
-  background: var(--rt-color-surface-header);
-  border-bottom: var(--rt-border-main);
-}
-
-.timeline-header-scroll {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-}
-
-.header-content {
-  position: relative;
-  min-height: 100%;
 }
 
 /* --- Content Section --- */

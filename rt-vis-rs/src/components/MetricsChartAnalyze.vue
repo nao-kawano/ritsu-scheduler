@@ -36,6 +36,7 @@ import {
 } from '../utils/metrics';
 import { formatUsAsMs, formatDeltaUsAsMs, formatDeltaCount } from '../utils/format';
 import type { ThemeStyles } from '../types/canvas';
+import TimelineHeader from './TimelineHeader.vue';
 
 // -----------------------------------------------------------------------------
 // Global State & Composables
@@ -45,7 +46,7 @@ const { plannedExecutionsAnalyzeMode, plannedMetricsAnalyzeMode } = useSimulatio
 const { logSummaryAnalyzeMode, logRangeDataAnalyzeMode, fetchLogRange } = useExecutionLog();
 const { pxPerCycle, cycleTimeUs, pxPerUs } = useTimeScale();
 const { totalCycles, totalWidth, gridInfo } = useAnalyzeModeLayout();
-const { getThemeStyles, prepareCanvas, renderTimelineHeader, renderBackgroundGrid, renderActualCycleLines, renderAbortLines } = useCanvasRender();
+const { getThemeStyles, prepareCanvas, renderBackgroundGrid, renderActualCycleLines, renderAbortLines } = useCanvasRender();
 
 // -----------------------------------------------------------------------------
 // Props & Emits
@@ -81,9 +82,9 @@ const CHART_STROKE_WIDTH = 2; // Stroke line width for metrics chart lines (px)
 
 // --- DOM & Canvas Element Refs ---
 
-const headerScrollEl = ref<HTMLElement | null>(null);
+const timelineHeaderRef = ref<InstanceType<typeof TimelineHeader> | null>(null);
+const headerScrollEl = computed(() => timelineHeaderRef.value?.scrollEl ?? null);
 const contentScrollEl = ref<HTMLElement | null>(null);
-const headerCanvasEl = ref<HTMLCanvasElement | null>(null);
 const contentCanvasEl = ref<HTMLCanvasElement | null>(null);
 
 // --- Rendering Caches ---
@@ -440,34 +441,6 @@ const renderMetricsRow2 = (
 // --- Canvas Viewport Renderers ---
 
 /**
- * Render sticky time header canvas using shared canvas rendering composable.
- */
-const renderHeader = (styles: ThemeStyles) => {
-  if (!headerCanvasEl.value || !headerScrollEl.value) return;
-
-  const { width, height, ctx } = prepareCanvas(headerCanvasEl.value, headerScrollEl.value);
-  if (!ctx) return;
-
-  // ALWAYS use contentScrollEl's scrollLeft as master to guarantee 100% pixel sync across panes
-  const scrollLeft = contentScrollEl.value ? contentScrollEl.value.scrollLeft : headerScrollEl.value.scrollLeft;
-
-  // Pin canvas overlay dynamically to current scroll viewport to avoid clipping or blank bleeding
-  headerCanvasEl.value.style.transform = `translate(${scrollLeft}px, 0px)`;
-
-  renderTimelineHeader(ctx, {
-    scrollLeft,
-    width,
-    height,
-    totalCycles: totalCycles.value,
-    cycleTimeUs: cycleTimeUs.value,
-    majorPx: gridInfo.value.majorPx,
-    styles,
-    actualCycles: logRangeDataAnalyzeMode.value?.actual_cycles,
-    pxPerUs: pxPerUs.value
-  });
-};
-
-/**
  * Render metrics content background grid, row borders, concurrency chart, and cycle jitter line.
  */
 const renderContent = (styles: ThemeStyles) => {
@@ -482,6 +455,7 @@ const renderContent = (styles: ThemeStyles) => {
     if (headerScrollEl.value) {
       headerScrollEl.value.scrollLeft = maxScrollLeft;
     }
+    timelineHeaderRef.value?.render();
   }
 
   const scrollLeft = container.scrollLeft;
@@ -558,7 +532,6 @@ const renderAll = () => {
   const styles = cachedThemeStyles.value;
   if (!styles) return;
 
-  renderHeader(styles);
   renderContent(styles);
   requestVisibleLogRange();
 };
@@ -655,6 +628,7 @@ watch(pxPerUs, (newPx, oldPx) => {
     if (headerScrollEl.value) {
       headerScrollEl.value.scrollLeft = clampedScrollLeft;
     }
+    timelineHeaderRef.value?.render();
     renderAll();
   });
 });
@@ -760,18 +734,14 @@ defineExpose({
 <template>
   <main class="metrics-pane" :key="activeConfig.sessionId">
     <!-- Time Header Section (Cycle and time markers in Canvas overlay) -->
-    <div class="timeline-header sb-pad-v">
-      <div class="timeline-header-scroll sb-hide-all" ref="headerScrollEl">
-        <div class="header-content" :style="{ width: totalWidth + 'px', height: '100%' }">
-          <canvas ref="headerCanvasEl" class="canvas-layer"></canvas>
-        </div>
-      </div>
-    </div>
+    <TimelineHeader ref="timelineHeaderRef" :total-width="totalWidth" :total-cycles="totalCycles"
+      :cycle-time-us="cycleTimeUs" :major-px="gridInfo.majorPx" :scroll-source-el="contentScrollEl"
+      :actual-cycles="logRangeDataAnalyzeMode?.actual_cycles" :px-per-us="pxPerUs" />
 
     <!-- Scrollable Content Section (Background Grid & Metrics Viewer) -->
     <div class="metrics sb-pad-v">
-      <div class="metrics-scroll sb-hide-v" :class="{ 'has-hover': hasHoverTarget }"
-        ref="contentScrollEl" @scroll="onScroll" @mousemove="onMouseMove" @mouseleave="onMouseLeave">
+      <div class="metrics-scroll sb-hide-v" :class="{ 'has-hover': hasHoverTarget }" ref="contentScrollEl"
+        @scroll="onScroll" @mousemove="onMouseMove" @mouseleave="onMouseLeave">
         <div class="metrics-content" :style="{ width: totalWidth + 'px', height: (ROW_HEIGHT * 2) + 'px' }">
           <canvas ref="contentCanvasEl" class="canvas-layer"></canvas>
 
@@ -829,28 +799,6 @@ defineExpose({
   height: 100%;
   overflow: hidden;
   background-color: var(--rt-color-surface);
-}
-
-/* --- Header Section --- */
-
-.timeline-header {
-  flex-shrink: 0;
-  height: var(--header-row-height);
-  overflow: hidden;
-  background: var(--rt-color-surface-header);
-  border-bottom: var(--rt-border-main);
-}
-
-.timeline-header-scroll {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-}
-
-.header-content {
-  position: relative;
-  min-height: 100%;
 }
 
 /* --- Content Section --- */
