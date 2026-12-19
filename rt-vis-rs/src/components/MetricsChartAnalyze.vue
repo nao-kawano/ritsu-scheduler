@@ -27,6 +27,7 @@ import { useExecutionLog } from '../composables/useExecutionLog';
 import { useTimeScale } from '../composables/useTimeScale';
 import { useAnalyzeModeLayout } from '../composables/useAnalyzeModeLayout';
 import { useCanvasRender } from '../composables/useCanvasRender';
+import { useCrosshair } from '../composables/useCrosshair';
 import { getMaxStartCycle, getSteadyPeriod, findActualCycleForTime } from '../utils/cycle';
 import {
   computePlannedConcurrencySteps,
@@ -47,6 +48,7 @@ const { logSummaryAnalyzeMode, logRangeDataAnalyzeMode, fetchLogRange } = useExe
 const { pxPerCycle, cycleTimeUs, pxPerUs } = useTimeScale();
 const { totalCycles, totalWidth, gridInfo } = useAnalyzeModeLayout();
 const { getThemeStyles, prepareCanvas, renderBackgroundGrid, renderActualCycleLines, renderAbortLines } = useCanvasRender();
+const { crosshairX, crosshairStyle, setCrosshairFromEvent, clearCrosshair } = useCrosshair();
 
 // -----------------------------------------------------------------------------
 // Props & Emits
@@ -107,7 +109,7 @@ const tooltipPos = ref<{
 
 const hasHoverTarget = computed(() => hoveredMetric.value !== null);
 
-// --- Tooltip & Crosshair Placement ---
+// --- Tooltip Placement ---
 
 /**
  * Compute floating tooltip placement with boundary-aware smart clamping.
@@ -155,17 +157,6 @@ const tooltipStyle = computed(() => {
     left: `${left}px`,
     top: `${top}px`,
     transform: `translate(${translateX}, ${translateY})`
-  };
-});
-
-/**
- * Compute vertical crosshair placement along physical time axis.
- */
-const crosshairStyle = computed(() => {
-  if (!tooltipPos.value) return { display: 'none' };
-  const { mouseX, scrollLeft } = tooltipPos.value;
-  return {
-    left: `${mouseX + scrollLeft}px`
   };
 });
 
@@ -544,6 +535,7 @@ let renderRafId: number | null = null;
 const onScroll = () => {
   // Clear tooltip and crosshair when actively scrolling to prevent stale floating overlays
   hoveredMetric.value = null;
+  clearCrosshair();
 
   if (renderRafId === null) {
     renderRafId = window.requestAnimationFrame(() => {
@@ -557,7 +549,22 @@ const onScroll = () => {
  * Handle mouse move over metrics content for crosshair and tooltip tracking.
  */
 const onMouseMove = (e: MouseEvent) => {
-  if (!contentScrollEl.value || pxPerUs.value <= 0) return;
+  if (
+    !contentScrollEl.value ||
+    pxPerUs.value <= 0 ||
+    !logSummaryAnalyzeMode.value ||
+    logSummaryAnalyzeMode.value.total_duration_us <= 0
+  ) {
+    hoveredMetric.value = null;
+    clearCrosshair();
+    return;
+  }
+
+  const contentX = setCrosshairFromEvent(e, contentScrollEl.value, totalWidth.value);
+  if (contentX === null) {
+    hoveredMetric.value = null;
+    return;
+  }
 
   const rect = contentScrollEl.value.getBoundingClientRect();
   const mouseX = e.clientX - rect.left;
@@ -566,11 +573,7 @@ const onMouseMove = (e: MouseEvent) => {
   const scrollTop = contentScrollEl.value.scrollTop;
 
   // Calculate physical time on timeline
-  const timeUs = (mouseX + scrollLeft) / pxPerUs.value;
-  if (timeUs < 0) {
-    hoveredMetric.value = null;
-    return;
-  }
+  const timeUs = contentX / pxPerUs.value;
 
   const actualCycles = logRangeDataAnalyzeMode.value?.actual_cycles;
   const actualMetrics = logRangeDataAnalyzeMode.value?.actual_metrics;
@@ -600,6 +603,7 @@ const onMouseMove = (e: MouseEvent) => {
  */
 const onMouseLeave = () => {
   hoveredMetric.value = null;
+  clearCrosshair();
 };
 
 // -----------------------------------------------------------------------------
@@ -746,7 +750,7 @@ defineExpose({
           <canvas ref="contentCanvasEl" class="canvas-layer"></canvas>
 
           <!-- Vertical Crosshair Line -->
-          <div v-if="hoveredMetric" class="metrics-crosshair" :style="crosshairStyle"></div>
+          <div v-if="crosshairX !== null" class="rt-crosshair" :style="crosshairStyle"></div>
 
           <!-- Floating Tooltip Overlay -->
           <div v-if="hoveredMetric" class="rt-tooltip metrics-tooltip" :style="tooltipStyle">
@@ -843,19 +847,6 @@ defineExpose({
 /* -----------------------------------------------------------------------------
  * Overlays & Tooltips
  * ----------------------------------------------------------------------------- */
-
-/* --- Crosshair Line --- */
-
-.metrics-crosshair {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  z-index: 20;
-  width: 0;
-  border-left: 1px dashed var(--rt-color-text, #ffffff);
-  opacity: 0.5;
-  pointer-events: none;
-}
 
 /* --- Base Tooltip --- */
 

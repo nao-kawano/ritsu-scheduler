@@ -816,6 +816,19 @@ body.is-dragging-resize * {
   user-select: none;
 }
 
+/* --- Vertical Crosshair Line --- */
+
+.rt-crosshair {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 20;
+  width: 0;
+  border-left: 1px dashed var(--rt-color-text, #ffffff);
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 /* -----------------------------------------------------------------------------
  * States & Modifiers
  * ----------------------------------------------------------------------------- */

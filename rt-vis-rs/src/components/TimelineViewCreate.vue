@@ -25,6 +25,7 @@ import { useConfig } from '../composables/useConfig';
 import { useSimulation } from '../composables/useSimulation';
 import { useTimeScale } from '../composables/useTimeScale';
 import { useCreateModeLayout } from '../composables/useCreateModeLayout';
+import { useCrosshair } from '../composables/useCrosshair';
 import { mapPlansByInstanceId } from '../utils/simulation';
 import type { ClientConfigUI } from '../types/config';
 import type { PlannedExecution } from '../types/simulation';
@@ -37,6 +38,7 @@ const { configCreateMode } = useConfig();
 const { plannedExecutionsCreateMode, configErrors } = useSimulation();
 const { cycleTimeMs, cycleTimeUs, getPos, getMs, getPosFromUs } = useTimeScale();
 const { totalCycles, gridInfo, totalWidth } = useCreateModeLayout();
+const { crosshairX, crosshairStyle, setCrosshairFromEvent, clearCrosshair } = useCrosshair();
 
 // -----------------------------------------------------------------------------
 // Props & Emits
@@ -282,6 +284,7 @@ const startDrag = (event: MouseEvent, exec: PlannedExecution, mode: DragMode) =>
 
   // Prevent text selection or other default browser behaviors during drag.
   event.preventDefault();
+  clearCrosshair();
 
   dragState.value = {
     mode,
@@ -351,6 +354,27 @@ const endDrag = () => {
   window.removeEventListener('mouseup', endDrag);
 };
 
+// --- Crosshair Handlers ---
+
+/**
+ * Updates the synchronized crosshair line while hovering over the timeline content.
+ * Skipped during drag operations to avoid visual conflict with the drag guide region.
+ */
+const onMouseMove = (event: MouseEvent) => {
+  if (dragState.value) {
+    clearCrosshair();
+    return;
+  }
+  setCrosshairFromEvent(event, contentScrollEl.value, totalWidth.value);
+};
+
+/**
+ * Clears the synchronized crosshair when the pointer leaves the timeline content area.
+ */
+const onMouseLeave = () => {
+  clearCrosshair();
+};
+
 // -----------------------------------------------------------------------------
 // Watchers & Reactive Triggers
 
@@ -381,7 +405,7 @@ defineExpose({
 
     <!-- Scrollable Content Area -->
     <div class="timeline">
-      <div class="timeline-scroll sb-hide-h" ref="contentScrollEl">
+      <div class="timeline-scroll sb-hide-h" ref="contentScrollEl" @mousemove="onMouseMove" @mouseleave="onMouseLeave">
         <div class="timeline-content" :style="{
           width: totalWidth + 'px',
           backgroundSize: `${gridInfo.majorPx}px 100%, ${gridInfo.minorPx}px 100%`
@@ -457,6 +481,9 @@ defineExpose({
               </template>
             </g>
           </svg>
+
+          <!-- Vertical Crosshair Line -->
+          <div v-if="crosshairX !== null" class="rt-crosshair" :style="crosshairStyle"></div>
         </div>
       </div>
     </div>

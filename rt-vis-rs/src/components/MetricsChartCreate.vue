@@ -25,6 +25,7 @@ import { useConfig } from '../composables/useConfig';
 import { useSimulation } from '../composables/useSimulation';
 import { useTimeScale } from '../composables/useTimeScale';
 import { useCreateModeLayout } from '../composables/useCreateModeLayout';
+import { useCrosshair } from '../composables/useCrosshair';
 import TimelineHeader from './TimelineHeader.vue';
 
 // -----------------------------------------------------------------------------
@@ -34,6 +35,7 @@ const { configCreateMode } = useConfig();
 const { plannedMetricsCreateMode } = useSimulation();
 const { cycleTimeUs, getPosFromUs } = useTimeScale();
 const { totalCycles, gridInfo, totalWidth } = useCreateModeLayout();
+const { crosshairX, crosshairStyle, setCrosshairFromEvent, clearCrosshair } = useCrosshair();
 
 // -----------------------------------------------------------------------------
 // Props & Emits
@@ -151,7 +153,19 @@ const linePath = computed(() => {
 // -----------------------------------------------------------------------------
 // Event Handlers
 
-// (none)
+/**
+ * Updates the synchronized crosshair line while hovering over the metrics content.
+ */
+const onMouseMove = (event: MouseEvent) => {
+  setCrosshairFromEvent(event, contentScrollEl.value, totalWidth.value);
+};
+
+/**
+ * Clears the synchronized crosshair when the pointer leaves the metrics content area.
+ */
+const onMouseLeave = () => {
+  clearCrosshair();
+};
 
 // -----------------------------------------------------------------------------
 // Watchers & Reactive Triggers
@@ -183,7 +197,7 @@ defineExpose({
 
     <!-- Scrollable Content Area -->
     <div class="metrics sb-pad-v">
-      <div class="metrics-scroll sb-hide-v" ref="contentScrollEl">
+      <div class="metrics-scroll sb-hide-v" ref="contentScrollEl" @mousemove="onMouseMove" @mouseleave="onMouseLeave">
         <div class="metrics-content" :style="{
           width: totalWidth + 'px',
           backgroundSize: `${gridInfo.majorPx}px 100%, ${gridInfo.minorPx}px 100%`
@@ -202,6 +216,9 @@ defineExpose({
           <div class="metrics-row info-row">
             <div class="placeholder-text">Cycle Jitter Line Chart (Analyze Mode Only)</div>
           </div>
+
+          <!-- Vertical Crosshair Line -->
+          <div v-if="crosshairX !== null" class="rt-crosshair" :style="crosshairStyle"></div>
         </div>
       </div>
     </div>

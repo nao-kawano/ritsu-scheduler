@@ -18,6 +18,7 @@
 // =============================================================================
 
 import { watch, onUnmounted, type Ref } from 'vue';
+import { useCrosshair } from './useCrosshair';
 
 // =============================================================================
 // Types & Constants
@@ -109,7 +110,7 @@ export function useScrollSync(
   // ---------------------------------------------------------------------------
   // Dependencies & Inject
 
-  // (none)
+  const { clearCrosshair } = useCrosshair();
 
   // ---------------------------------------------------------------------------
   // Local State & Computed
@@ -136,6 +137,9 @@ export function useScrollSync(
     if (driving && driving !== target) {
       return;
     }
+
+    // Clear synchronized crosshair immediately when scrolling any linked pane
+    clearCrosshair();
 
     // Set this element as the current driving master
     driving = target;

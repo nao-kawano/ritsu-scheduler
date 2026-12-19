@@ -27,6 +27,7 @@ import { useExecutionLog } from '../composables/useExecutionLog';
 import { useTimeScale } from '../composables/useTimeScale';
 import { useAnalyzeModeLayout } from '../composables/useAnalyzeModeLayout';
 import { useCanvasRender } from '../composables/useCanvasRender';
+import { useCrosshair } from '../composables/useCrosshair';
 import { useStatsPanel } from '../composables/useStatsPanel';
 import { getSimulationCycles, getMaxStartCycle, getSteadyPeriod, mapToTemplateCycle, groupPlansByAnchorCycle, filterVisibleActualCycles } from '../utils/cycle';
 import { mapPlansByInstanceId } from '../utils/simulation';
@@ -45,6 +46,7 @@ const { logSummaryAnalyzeMode, logRangeDataAnalyzeMode, fetchLogRange } = useExe
 const { pxPerCycle, cycleTimeUs, pxPerUs } = useTimeScale();
 const { totalCycles, totalWidth, gridInfo } = useAnalyzeModeLayout();
 const { getThemeStyles, prepareCanvas, renderBackgroundGrid, renderActualCycleLines, renderAbortLines } = useCanvasRender();
+const { crosshairX, crosshairStyle, setCrosshairFromEvent, clearCrosshair } = useCrosshair();
 const { openSystem } = useStatsPanel();
 
 // -----------------------------------------------------------------------------
@@ -798,10 +800,11 @@ const renderAll = () => {
 const scrollToTime = (timeUs: number, cid?: number) => {
   if (!contentScrollEl.value || pxPerUs.value <= 0) return;
 
-  // Clear stale hover tooltips before jumping
+  // Clear stale hover tooltips and crosshair before jumping
   hoveredBar.value = null;
   hoveredEvents.value = null;
   tooltipPos.value = null;
+  clearCrosshair();
 
   const container = contentScrollEl.value;
   const viewportWidth = container.clientWidth;
@@ -837,9 +840,10 @@ const scrollToTime = (timeUs: number, cid?: number) => {
 let renderRafId: number | null = null;
 
 const onScroll = () => {
-  // Clear tooltip when actively scrolling to prevent stale floating overlays
+  // Clear tooltip and crosshair when actively scrolling to prevent stale floating overlays
   hoveredBar.value = null;
   hoveredEvents.value = null;
+  clearCrosshair();
 
   if (renderRafId === null) {
     renderRafId = window.requestAnimationFrame(() => {
@@ -855,11 +859,33 @@ const onScroll = () => {
 const onMouseMove = (e: MouseEvent) => {
   if (!contentScrollEl.value) return;
 
+  if (
+    pxPerUs.value > 0 &&
+    logSummaryAnalyzeMode.value !== null &&
+    logSummaryAnalyzeMode.value.total_duration_us > 0
+  ) {
+    setCrosshairFromEvent(e, contentScrollEl.value, totalWidth.value);
+  } else {
+    clearCrosshair();
+  }
+
   const rect = contentScrollEl.value.getBoundingClientRect();
   const mouseX = e.clientX - rect.left;
   const mouseY = e.clientY - rect.top;
   const scrollLeft = contentScrollEl.value.scrollLeft;
   const scrollTop = contentScrollEl.value.scrollTop;
+
+  // Ignore pointer positions over scrollbars or outside the scrollable viewport
+  if (
+    mouseX < 0 ||
+    mouseX > contentScrollEl.value.clientWidth ||
+    mouseY < 0 ||
+    mouseY > contentScrollEl.value.clientHeight
+  ) {
+    hoveredBar.value = null;
+    hoveredEvents.value = null;
+    return;
+  }
 
   // Priority 1: Instant event diamond markers (Hit Radius = 8px)
   const hitEvents: HitEventItem[] = [];
@@ -909,6 +935,7 @@ const onMouseLeave = () => {
   hoveredBar.value = null;
   hoveredEvents.value = null;
   tooltipPos.value = null;
+  clearCrosshair();
 };
 
 /**
@@ -1050,20 +1077,13 @@ defineExpose({
 <template>
   <main class="timeline-pane" :key="activeConfig.sessionId">
     <!-- Time Header Section (Cycle and time markers in Canvas overlay) -->
-    <TimelineHeader
-      ref="timelineHeaderRef"
-      :total-width="totalWidth"
-      :total-cycles="totalCycles"
-      :cycle-time-us="cycleTimeUs"
-      :major-px="gridInfo.majorPx"
-      :scroll-source-el="contentScrollEl"
-      :actual-cycles="logRangeDataAnalyzeMode?.actual_cycles"
-      :px-per-us="pxPerUs"
-    >
+    <TimelineHeader ref="timelineHeaderRef" :total-width="totalWidth" :total-cycles="totalCycles"
+      :cycle-time-us="cycleTimeUs" :major-px="gridInfo.majorPx" :scroll-source-el="contentScrollEl"
+      :actual-cycles="logRangeDataAnalyzeMode?.actual_cycles" :px-per-us="pxPerUs">
       <!-- Session Termination (ABORT) Header Pins -->
       <button v-for="pin in abortHeaderPins" :key="pin.key" type="button" class="abort-pin"
-        :class="['align-' + pin.align, pin.isAbnormal ? 'is-abnormal' : 'is-normal']"
-        :style="{ left: pin.x + 'px' }" :title="pin.title" :aria-label="pin.ariaLabel" @click="onAbortPinClick">
+        :class="['align-' + pin.align, pin.isAbnormal ? 'is-abnormal' : 'is-normal']" :style="{ left: pin.x + 'px' }"
+        :title="pin.title" :aria-label="pin.ariaLabel" @click="onAbortPinClick">
         <span class="abort-pin-badge">ABORT</span>
         <span class="abort-pin-arrow" aria-hidden="true"></span>
       </button>
@@ -1075,6 +1095,9 @@ defineExpose({
         @scroll="onScroll" @mousemove="onMouseMove" @mouseleave="onMouseLeave">
         <div class="timeline-content" :style="{ width: totalWidth + 'px', height: totalContentHeight + 'px' }">
           <canvas ref="contentCanvasEl" class="canvas-layer"></canvas>
+
+          <!-- Vertical Crosshair Line -->
+          <div v-if="crosshairX !== null" class="rt-crosshair" :style="crosshairStyle"></div>
 
           <!-- Floating Tooltip Overlay -->
           <div v-if="hoveredBar || (hoveredEvents && hoveredEvents.length > 0)" class="rt-tooltip timeline-tooltip"
