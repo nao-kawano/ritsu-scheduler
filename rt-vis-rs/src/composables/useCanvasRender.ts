@@ -174,17 +174,28 @@ export function useCanvasRender() {
       return { width: 0, height: 0, dpr, ctx: null };
     }
 
-    // Synchronize CSS display bounds with viewport container
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
+    // Synchronize CSS display bounds with viewport container only when changed
+    const cssWidth = `${width}px`;
+    const cssHeight = `${height}px`;
+    if (canvas.style.width !== cssWidth) {
+      canvas.style.width = cssWidth;
+    }
+    if (canvas.style.height !== cssHeight) {
+      canvas.style.height = cssHeight;
+    }
 
-    // Scale physical resolution buffer
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
+    // Reallocate physical resolution buffer only when dimensions change to avoid per-frame reallocation
+    const physicalWidth = Math.floor(width * dpr);
+    const physicalHeight = Math.floor(height * dpr);
+    if (canvas.width !== physicalWidth || canvas.height !== physicalHeight) {
+      canvas.width = physicalWidth;
+      canvas.height = physicalHeight;
+    }
 
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      ctx.scale(dpr, dpr);
+      // Reset the transform matrix each frame instead of accumulating scales on a reused buffer
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
     }
 

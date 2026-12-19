@@ -155,22 +155,38 @@ export function useScrollSync(
       drivingTimeout = null;
     }, 50);
 
-    window.requestAnimationFrame(() => {
-      if (target === clientListScroll.value) {
-        if (timelineScroll.value) timelineScroll.value.scrollTop = target.scrollTop;
+    // Propagate scroll offsets synchronously to avoid an extra rAF lag before linked panes schedule redraws
+    const { scrollLeft, scrollTop } = target;
+    if (target === clientListScroll.value) {
+      if (timelineScroll.value && timelineScroll.value.scrollTop !== scrollTop) {
+        timelineScroll.value.scrollTop = scrollTop;
       }
-      else if (target === timelineScroll.value) {
-        if (clientListScroll.value) clientListScroll.value.scrollTop = target.scrollTop;
-        if (timelineHeaderScroll.value) timelineHeaderScroll.value.scrollLeft = target.scrollLeft;
-        if (metricsHeaderScroll.value) metricsHeaderScroll.value.scrollLeft = target.scrollLeft;
-        if (metricsChartScroll.value) metricsChartScroll.value.scrollLeft = target.scrollLeft;
+    }
+    else if (target === timelineScroll.value) {
+      if (clientListScroll.value && clientListScroll.value.scrollTop !== scrollTop) {
+        clientListScroll.value.scrollTop = scrollTop;
       }
-      else if (target === metricsChartScroll.value) {
-        if (timelineScroll.value) timelineScroll.value.scrollLeft = target.scrollLeft;
-        if (timelineHeaderScroll.value) timelineHeaderScroll.value.scrollLeft = target.scrollLeft;
-        if (metricsHeaderScroll.value) metricsHeaderScroll.value.scrollLeft = target.scrollLeft;
+      if (timelineHeaderScroll.value && timelineHeaderScroll.value.scrollLeft !== scrollLeft) {
+        timelineHeaderScroll.value.scrollLeft = scrollLeft;
       }
-    });
+      if (metricsHeaderScroll.value && metricsHeaderScroll.value.scrollLeft !== scrollLeft) {
+        metricsHeaderScroll.value.scrollLeft = scrollLeft;
+      }
+      if (metricsChartScroll.value && metricsChartScroll.value.scrollLeft !== scrollLeft) {
+        metricsChartScroll.value.scrollLeft = scrollLeft;
+      }
+    }
+    else if (target === metricsChartScroll.value) {
+      if (timelineScroll.value && timelineScroll.value.scrollLeft !== scrollLeft) {
+        timelineScroll.value.scrollLeft = scrollLeft;
+      }
+      if (timelineHeaderScroll.value && timelineHeaderScroll.value.scrollLeft !== scrollLeft) {
+        timelineHeaderScroll.value.scrollLeft = scrollLeft;
+      }
+      if (metricsHeaderScroll.value && metricsHeaderScroll.value.scrollLeft !== scrollLeft) {
+        metricsHeaderScroll.value.scrollLeft = scrollLeft;
+      }
+    }
   };
 
   const forwardHorizontalWheel = (event: WheelEvent, targetEl: HTMLElement | null) => {
