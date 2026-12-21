@@ -31,7 +31,7 @@ Ensure the following toolchains are installed on your system before running the 
 - **CMake**: Version 3.14 or later.
 - **C/C++ Compiler**: GCC (>= 9) or Clang (C11 support).
 - **Python 3**: Version 3.12 or later (`python3` or `python`).
-- **Node.js & npm**: Version 22.12 or later (required for `rt-vis`).
+- **Node.js & npm**: Version 22.12 or later (required only when building `rt-vis` from source; optional if using the pre-built Linux x64 binary).
 
 ---
 
@@ -173,7 +173,7 @@ Execution events and cycle statistics are recorded in `demo/robot-pipeline/logs/
 
 #### Steps to Inspect
 1. Launch `rt-vis`:
-   - **Pre-built binary (Windows):** Download the latest `rt-vis` archive from [GitHub Releases](https://github.com/nao-kawano/ritsu-scheduler/releases), extract it, and run `rt-vis.exe`.
+   - **Pre-built binary (Windows / Linux x64):** Download the latest `rt-vis` archive from [GitHub Releases](https://github.com/nao-kawano/ritsu-scheduler/releases), extract it, and run `rt-vis.exe` (Windows) or `./rt-vis.AppImage` (Linux x64; add `--appimage-extract-and-run` if FUSE is unavailable).
    - **From source (Windows / Linux / macOS):** Run from the repository root:
      ```bash
      # Install dependencies (first time only)

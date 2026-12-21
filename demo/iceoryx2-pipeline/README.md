@@ -27,7 +27,7 @@ Ensure the following toolchains are installed on your system before running the 
 ### Linux / macOS
 - **Rust toolchain** (`cargo`, `rustc`): Version 1.85 or later (required for Rust edition `2024`; 1.94 or later when building `rt-vis` from source).
 - **Python 3**: Version 3.12 or later (`python3`, with `python3-venv` installed on Debian/Ubuntu).
-- **Node.js & npm**: Version 22.12 or later (required only for `rt-vis`).
+- **Node.js & npm**: Version 22.12 or later (required only when building `rt-vis` from source; optional if using the pre-built Linux x64 binary).
 
 > [!NOTE]
 > `iceoryx2==0.10.0` for Python does **not** need to be installed globally. The launch scripts automatically manage an isolated virtual environment at `demo/iceoryx2-pipeline/.venv`.
@@ -180,7 +180,7 @@ Execution events and cycle statistics are recorded in `demo/iceoryx2-pipeline/lo
 
 #### Steps to Inspect
 1. Launch `rt-vis`:
-   - **Pre-built binary (Windows):** Download the latest `rt-vis` archive from [GitHub Releases](https://github.com/nao-kawano/ritsu-scheduler/releases), extract it, and run `rt-vis.exe`.
+   - **Pre-built binary (Windows / Linux x64):** Download the latest `rt-vis` archive from [GitHub Releases](https://github.com/nao-kawano/ritsu-scheduler/releases), extract it, and run `rt-vis.exe` (Windows) or `./rt-vis.AppImage` (Linux x64; add `--appimage-extract-and-run` if FUSE is unavailable).
    - **From source (Windows / Linux / macOS):** Run from the repository root:
      ```bash
      # Install dependencies (first time only)
