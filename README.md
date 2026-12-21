@@ -1,4 +1,7 @@
-# Ritsu: A Deterministic Process Scheduler
+<h1>
+  <img src="rt-vis-rs/src-tauri/icons/128x128@2x.png" alt="" width="40" align="absmiddle" />
+  Ritsu: A Deterministic Process Scheduler
+</h1>
 
 <p align="left">
   <img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License">
@@ -17,14 +20,9 @@ Note: Ritsu targets predictable, soft real-time coordination and reproducible ex
 
 - **Periodic Execution**: Predictable execution based on predefined timing and cycles.
 - **Dependency Management**: Flexible scheduling based on client dependencies (sequential and parallel).
-  - Example: Image processing pipelines using camera frames.
-- **Multi-Language Support**: A simple messaging protocol supporting multiple programming languages.
-  - Modular transport support (UDP-based by default).
-  - This repository includes sample clients for **Rust**, **Python**, and **C/C++**.
-- **Simulation & Visualization**: Interactive GUI for designing schedules and analyzing runtime execution.
-  - Visual schedule editing and simulation with real-time timing validation.
-  - Execution log overlay against planned schedules with microsecond-precision timing deltas.
-  - Quantitative statistics (duration percentiles, budget margins, concurrency, cycle jitter) with instant jump to anomalies.
+- **Fail-Safe & Lifecycle Protection**: Predictable handling of deadline overruns, cycle skips, and stalls, with configurable timeouts and consecutive fault limits for automatic coordinated shutdown.
+- **Multi-Language Support**: Lightweight protocol over modular transports (UDP by default), with client libraries for **Rust**, **Python**, and **C/C++**.
+- **Simulation & Visualization**: Interactive GUI to design and validate schedules before deployment, and analyze actual execution logs against your plan.
 
 **Visualizer Highlights:**
 
@@ -39,12 +37,12 @@ Note: Ritsu targets predictable, soft real-time coordination and reproducible ex
       <td align="center" width="50%">
         <img src="docs/assets/rt-vis_create-client-edit.png" width="400" /><br />
         <strong>Client &amp; DAG Configuration</strong><br />
-        Configure client intervals, offsets, start cycles, expected durations, and DAG dependencies interactively.
+        Design client schedules, DAG dependencies, and fail-safe limits interactively.
       </td>
       <td align="center" width="50%">
         <img src="docs/assets/rt-vis_create-realtime-validation.png" width="400" /><br />
         <strong>Real-Time Validation &amp; Planned Load</strong><br />
-        Drag-and-drop editing immediately highlights deadline overruns and skipped cycles alongside planned concurrency metrics.
+        Spot deadline overruns, skipped cycles, and peak load immediately while editing.
       </td>
     </tr>
   </tbody>
@@ -61,24 +59,24 @@ Note: Ritsu targets predictable, soft real-time coordination and reproducible ex
       <td align="center" width="50%">
         <img src="docs/assets/rt-vis_analyze-actual-overlay.png" width="400" /><br />
         <strong>Actual vs. Planned Overlay &amp; Client Stats</strong><br />
-        Overlay actual execution logs onto planned schedules with microsecond deltas, expected budget margins, and duration histograms.
+        Compare actual runs against your plan at microsecond precision to uncover drift and tight budget margins.
       </td>
       <td align="center" width="50%">
         <img src="docs/assets/rt-vis_analyze-system-health.png" width="400" /><br />
         <strong>System Health Overview</strong><br />
-        Inspect clean cycle rates, aggregated anomaly counts, and per-client health status at a glance.
+        Assess overall stability, session termination status, and per-client health at a glance.
       </td>
     </tr>
     <tr>
       <td align="center" width="50%">
         <img src="docs/assets/rt-vis_analyze-events.png" width="400" /><br />
         <strong>Anomaly Filtering &amp; Timeline Jump</strong><br />
-        Filter anomaly events and jump directly to the exact cycle on the timeline.
+        Filter anomalies and jump straight to the exact cycle on the timeline.
       </td>
       <td align="center" width="50%">
         <img src="docs/assets/rt-vis_analyze-jitter-concurrency.png" width="400" /><br />
         <strong>Cycle Jitter &amp; Concurrency Analysis</strong><br />
-        Track cycle-to-cycle jitter bias, percentiles, and distribution alongside planned vs. actual concurrency.
+        Measure cycle jitter and compare planned vs. actual concurrency to diagnose load bottlenecks.
       </td>
     </tr>
   </tbody>
@@ -86,14 +84,14 @@ Note: Ritsu targets predictable, soft real-time coordination and reproducible ex
 
 ## Why Ritsu?
 
-Coordinating multi-language pipelines (such as C sensor drivers, Python ML inference, and Rust motion planners) often requires deterministic timing across heterogeneous processes without adding large runtime overhead or relying on fragile ad-hoc timer loops.
+Multi-language pipelines (such as C sensor drivers, Python ML inference, and Rust planners) often fall between two extremes: fragile ad-hoc timer loops, or full-featured middleware stacks that bring more complexity than scheduling alone requires.
 
-Ritsu complements existing systems with a focused, lightweight approach:
+Ritsu fills that gap as a lightweight, standalone coordinator:
 
-- **Minimal Footprint & Easy Integration**: Pure standard-library coordination over modular transports (UDP by default). Works cleanly alongside existing communication middleware, shared memory, or IPC, without imposing heavy dependencies or complex build systems on clients.
-- **Control-Plane Focus**: Ritsu strictly manages client execution timing, DAG dependencies, and lifecycle states—leaving payload data transfer (such as shared memory via [Eclipse iceoryx2](demo/iceoryx2-pipeline/README.md), ROS topics, or custom IPC) decoupled and flexible.
-- **Deterministic & Fail-Safe**: Built-in state management handles deadline overruns and cycle skips predictably, allowing clients to transition safely into fail-safe states.
-- **Simulation & Verification First**: Design and inspect schedules visually using `rt-vis` before deploying to real hardware, and verify actual execution logs against your planned timeline.
+- **Minimal Footprint**: Pure standard-library client integration over UDP (modular transport), with no heavy runtime dependencies or invasive build requirements.
+- **Control-Plane Focus**: Manages execution timing, DAG dependencies, and lifecycle states—leaving data transport (such as [Eclipse iceoryx2](demo/iceoryx2-pipeline/README.md), ROS topics, or custom IPC) completely up to you.
+- **Deterministic & Fail-Safe**: Handles overruns and cycle skips predictably, supporting both automatic fail-safe shutdown and safe client-side recovery.
+- **Simulate Before You Deploy**: Visually design and validate schedules in `rt-vis`, then verify actual runtime logs against your plan.
 
 ## Quickstart
 
@@ -125,8 +123,8 @@ Experience Ritsu's deterministic scheduling through self-contained reference dem
      ```
 
 2. **Inspect with the visualizer (`rt-vis`)**:  
-   Launch `rt-vis` and open `demo/<demo-name>/logs/rt-server.log` in **Analyze** mode to inspect scheduled vs. actual timelines, timing and jitter statistics, budget margins, and anomaly events:
-   - **Pre-built binary (Windows):** Download the latest release from [GitHub Releases](https://github.com/nao-kawano/ritsu-scheduler/releases) and run `rt-vis.exe`.
+   Launch `rt-vis` and open `demo/<demo-name>/logs/rt-server.log` in **Analyze** mode to inspect scheduled vs. actual timelines, timing statistics, and anomaly events:
+   - **Pre-built binary (Windows / Linux x64):** Download the latest release from [GitHub Releases](https://github.com/nao-kawano/ritsu-scheduler/releases) and run `rt-vis.exe` (Windows) or `./rt-vis.AppImage` (Linux x64).
    - **From source (Windows / Linux / macOS, requires Rust >= 1.94, Node.js >= 22.12):**
      ```bash
      # Install frontend dependencies (first time only)
