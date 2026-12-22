@@ -28,11 +28,11 @@ Write-Host "====================================================================
 Write-Host "  Ritsu Scheduler - Robot Pipeline Demo (Windows)" -ForegroundColor Cyan
 Write-Host "================================================================================" -ForegroundColor Cyan
 
-# 1. Build rt-server (always ensure latest release binary)
-Write-Host "[1/3] Building rt-server (release)..." -ForegroundColor Yellow
-cargo build --manifest-path "$repoRoot/Cargo.toml" -p rt-server --release
-if ($LASTEXITCODE -ne 0) { throw "Failed to build rt-server" }
-$serverExe = "$repoRoot/target/release/rt-server.exe"
+# 1. Build ritsu-server (always ensure latest release binary)
+Write-Host "[1/3] Building ritsu-server (release)..." -ForegroundColor Yellow
+cargo build --manifest-path "$repoRoot/Cargo.toml" -p ritsu-server --release
+if ($LASTEXITCODE -ne 0) { throw "Failed to build ritsu-server" }
+$serverExe = "$repoRoot/target/release/ritsu-server.exe"
 
 # 2. Build C mock nodes via CMake (with --clean-first for clean build safety)
 Write-Host "[2/3] Building C mock nodes (sensor, odometry, motor)..." -ForegroundColor Yellow
@@ -91,5 +91,5 @@ Start-NodeWindow "[motor_node (C)]" "& '$motorExe'"
 
 Write-Host "--------------------------------------------------------------------------------" -ForegroundColor Cyan
 Write-Host "  Pipeline running! Check each node window to observe the 25-cycle sequence." -ForegroundColor Green
-Write-Host "  When completed, logs will be saved to: demo/robot-pipeline/logs/rt-server.log" -ForegroundColor Yellow
+Write-Host "  When completed, logs will be saved to: demo/robot-pipeline/logs/ritsu-server.log" -ForegroundColor Yellow
 Write-Host "--------------------------------------------------------------------------------" -ForegroundColor Cyan

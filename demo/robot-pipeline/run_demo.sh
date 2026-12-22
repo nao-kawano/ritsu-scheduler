@@ -26,10 +26,10 @@ echo "==========================================================================
 echo "  Ritsu Scheduler - Robot Pipeline Demo (Linux / macOS)"
 echo "================================================================================"
 
-# 1. Build rt-server (always ensure latest release binary)
-echo "[1/3] Building rt-server (release)..."
-cargo build --manifest-path "$REPO_ROOT/Cargo.toml" -p rt-server --release
-SERVER_EXE="$REPO_ROOT/target/release/rt-server"
+# 1. Build ritsu-server (always ensure latest release binary)
+echo "[1/3] Building ritsu-server (release)..."
+cargo build --manifest-path "$REPO_ROOT/Cargo.toml" -p ritsu-server --release
+SERVER_EXE="$REPO_ROOT/target/release/ritsu-server"
 
 # 2. Build C mock nodes via CMake (with --clean-first for clean build safety)
 echo "[2/3] Building C mock nodes (sensor, odometry, motor)..."
@@ -175,7 +175,7 @@ if [ "$TERMINAL_MODE" != "none" ]; then
 
     echo "--------------------------------------------------------------------------------"
     echo "  Pipeline running! Check each node window to observe the 25-cycle sequence."
-    echo "  When completed, logs will be saved to: demo/robot-pipeline/logs/rt-server.log"
+    echo "  When completed, logs will be saved to: demo/robot-pipeline/logs/ritsu-server.log"
     echo "--------------------------------------------------------------------------------"
 else
     echo "No supported GUI terminal detected; starting clients in background and server in foreground."

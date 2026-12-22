@@ -7,7 +7,7 @@ name = "actuator_node"
 version = "0.1.0"
 dependencies = [
  "iceoryx2",
- "rt-client",
+ "ritsu-client",
  "shared_types",
 ]
 
@@ -560,16 +560,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
-name = "rt-client"
+name = "ritsu-client"
 version = "0.4.0"
 dependencies = [
  "log",
- "rt-message",
+ "ritsu-message",
  "windows",
 ]
 
 [[package]]
-name = "rt-message"
+name = "ritsu-message"
 version = "0.1.0"
 
 [[package]]
@@ -598,7 +598,7 @@ name = "sensor_node"
 version = "0.1.0"
 dependencies = [
  "iceoryx2",
- "rt-client",
+ "ritsu-client",
  "shared_types",
 ]
 

@@ -13,8 +13,8 @@
 // limitations under the License.
 // =============================================================================
 
-#define RTCLIENT_IMPLEMENTATION
-#include "rtclient.h"
+#define RITSU_CLIENT_IMPLEMENTATION
+#include "ritsu_client.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -118,16 +118,16 @@ int main(void) {
     srand((unsigned int)time(NULL) ^ (unsigned int)CLIENT_ID);
 
     // Initialize and join Ritsu scheduler as client 50 (tail node after planner_node).
-    RtClient client;
-    if (!rtclient_init(&client, HOST, PORT, CLIENT_ID, INTERVAL_SEC, STARTUP_WAIT_SEC)) {
+    RitsuClient client;
+    if (!ritsu_client_init(&client, HOST, PORT, CLIENT_ID, INTERVAL_SEC, STARTUP_WAIT_SEC)) {
         printf("[%s] Failed to initialize client\n", NODE_NAME);
         wait_for_enter();
         return 1;
     }
 
-    if (!rtclient_join(&client)) {
+    if (!ritsu_client_join(&client)) {
         printf("[%s] Failed to join server at %s:%u\n", NODE_NAME, HOST, PORT);
-        rtclient_cleanup(&client);
+        ritsu_client_cleanup(&client);
         wait_for_enter();
         return 1;
     }
@@ -135,13 +135,13 @@ int main(void) {
            NODE_NAME, HOST, PORT, CLIENT_ID, INTERVAL_SEC);
 
     int proc_count = 0;
-    RtMessage msg;
+    RitsuMessage msg;
     while (true) {
         fflush(stdout);
-        rtclient_wait_next(&client, &msg);
+        ritsu_client_wait_next(&client, &msg);
 
-        if (msg.mtype == RT_MSG_START) {
-            const char* cycle_str = rtclient_get_extra(&msg, "cycle");
+        if (msg.mtype == RITSU_MSG_START) {
+            const char* cycle_str = ritsu_client_get_extra(&msg, "cycle");
             int running_cycle     = cycle_str ? atoi(cycle_str) : proc_count;
             proc_count++;
 
@@ -154,8 +154,8 @@ int main(void) {
             printf("[Cyc %02d] [%s] %s proc_ms=%.2f\n",
                    running_cycle, NODE_NAME, scenario_msg, proc_ms);
 
-            rtclient_notify_done(&client, &msg);
-            if (msg.mtype == RT_MSG_ERROR) {
+            ritsu_client_notify_done(&client, &msg);
+            if (msg.mtype == RITSU_MSG_ERROR) {
                 printf("[%s] Received ERROR on notify_done, exiting\n", NODE_NAME);
                 break;
             }
@@ -164,15 +164,15 @@ int main(void) {
                 break;
             }
 
-        } else if (msg.mtype == RT_MSG_SKIP || msg.mtype == RT_MSG_LATE) {
+        } else if (msg.mtype == RITSU_MSG_SKIP || msg.mtype == RITSU_MSG_LATE) {
             proc_count++;
-            const char* msg_label = (msg.mtype == RT_MSG_SKIP) ? "SKIP" : "LATE";
+            const char* msg_label = (msg.mtype == RITSU_MSG_SKIP) ? "SKIP" : "LATE";
             printf("[%s] Received %s, skipping execution for this cycle\n", NODE_NAME, msg_label);
             continue;
 
-        } else if (msg.mtype == RT_MSG_ERROR) {
-            const char* reason = rtclient_get_extra(&msg, "reason");
-            const char* cid    = rtclient_get_extra(&msg, "cid");
+        } else if (msg.mtype == RITSU_MSG_ERROR) {
+            const char* reason = ritsu_client_get_extra(&msg, "reason");
+            const char* cid    = ritsu_client_get_extra(&msg, "cid");
             printf("[%s] Exiting on ERROR (reason=%s, cid=%s)\n",
                    NODE_NAME,
                    reason ? reason : "N/A",
@@ -186,8 +186,8 @@ int main(void) {
     }
     fflush(stdout);
 
-    rtclient_exit(&client);
-    rtclient_cleanup(&client);
+    ritsu_client_exit(&client);
+    ritsu_client_cleanup(&client);
 
     wait_for_enter();
     return 0;

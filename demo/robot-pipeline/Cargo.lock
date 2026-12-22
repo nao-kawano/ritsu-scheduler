@@ -12,7 +12,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 name = "planner_node"
 version = "0.1.0"
 dependencies = [
- "rt-client",
+ "ritsu-client",
 ]
 
 [[package]]
@@ -34,16 +34,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "rt-client"
+name = "ritsu-client"
 version = "0.4.0"
 dependencies = [
  "log",
- "rt-message",
+ "ritsu-message",
  "windows",
 ]
 
 [[package]]
-name = "rt-message"
+name = "ritsu-message"
 version = "0.1.0"
 
 [[package]]

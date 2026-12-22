@@ -23,11 +23,11 @@ import time
 
 import iceoryx2 as iox2
 
-# Add path to rt-client-py directory in the repository root.
+# Add path to ritsu-client-py directory in the repository root.
 _REPO_ROOT: Path = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(_REPO_ROOT / "rt-client-py"))
+sys.path.insert(0, str(_REPO_ROOT / "ritsu-client-py"))
 
-from rtclient import ResponseType, RtClient  # noqa: E402
+from ritsu_client import ResponseType, RitsuClient  # noqa: E402
 
 # ------------------------------------------------------------------------------
 # Ritsu Scheduler Constants
@@ -229,7 +229,7 @@ def wait_for_enter() -> None:
 # Main Control & Zero-Copy IPC Loop
 # ------------------------------------------------------------------------------
 def main() -> int:
-    """Initialize iceoryx2 and RtClient, then execute the vision control loop."""
+    """Initialize iceoryx2 and RitsuClient, then execute the vision control loop."""
     iox2.set_log_level_from_env_or(iox2.LogLevel.Error)
 
     node: iox2.Node = (
@@ -258,7 +258,7 @@ def main() -> int:
     )
     vision_publisher: iox2.Publisher = vision_service.publisher_builder().create()
 
-    client: RtClient = RtClient(HOST, PORT, CLIENT_ID, INTERVAL_SEC, STARTUP_WAIT_SEC)
+    client: RitsuClient = RitsuClient(HOST, PORT, CLIENT_ID, INTERVAL_SEC, STARTUP_WAIT_SEC)
     if not client.join():
         print(f"[{NODE_NAME}] Failed to join server at {HOST}:{PORT}", flush=True)
         wait_for_enter()
