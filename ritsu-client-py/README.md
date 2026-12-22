@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-`rt-client-py` is a lightweight Python client library for the Ritsu process scheduler.
+`ritsu-client-py` is a lightweight Python client library for the Ritsu process scheduler.
 
 - **Zero External Dependencies**: Implemented in pure Python using only standard libraries.
 - **Standard Packaging**: Easily installable into your Python environment via `pip` or direct Git URLs.
@@ -17,7 +17,7 @@ You can install the client directly from the repository.
 
 ```bash
 # From the repository root
-pip install ./rt-client-py
+pip install ./ritsu-client-py
 ```
 
 ### Editable (Development) Installation
@@ -25,7 +25,7 @@ pip install ./rt-client-py
 If you are developing or modifying the client library itself:
 
 ```bash
-pip install -e ./rt-client-py
+pip install -e ./ritsu-client-py
 ```
 
 ### Direct Git Installation
@@ -33,7 +33,7 @@ pip install -e ./rt-client-py
 You can also install the client directly from GitHub:
 
 ```bash
-pip install "git+https://github.com/nao-kawano/ritsu-scheduler.git#subdirectory=rt-client-py"
+pip install "git+https://github.com/nao-kawano/ritsu-scheduler.git#subdirectory=ritsu-client-py"
 ```
 
 ## 3. Quick Start
@@ -43,11 +43,11 @@ Here is a minimal example demonstrating how to connect to the scheduler server, 
 ```python
 import sys
 import time
-from rtclient import RtClient, ResponseType, LogLevel
+from ritsu_client import RitsuClient, ResponseType, LogLevel
 
 def main():
     # Initialize client config (host, port, client_id, interval_sec, startup_wait_sec)
-    client = RtClient(
+    client = RitsuClient(
         host="127.0.0.1",
         port=7878,
         client_id=1,
@@ -95,12 +95,12 @@ if __name__ == "__main__":
 
 ## 4. Running the Standalone Test Client
 
-`rtclient.py` includes a standalone runner for quick sanity checks and connection testing without writing extra code.
+`ritsu_client.py` includes a standalone runner for quick sanity checks and connection testing without writing extra code.
 
 You can execute it directly to test communication with a running Ritsu server:
 
 ```bash
-python -m rtclient --host 127.0.0.1 --port 7878 --client-id 1 --interval-sec 2.0 --proc-time-sec 0.4 --proc-count 5
+python -m ritsu_client --host 127.0.0.1 --port 7878 --client-id 1 --interval-sec 2.0 --proc-time-sec 0.4 --proc-count 5
 ```
 
 ### CLI Arguments
@@ -128,7 +128,7 @@ Available log levels (`LogLevel`):
 
 Example:
 ```python
-client = RtClient("127.0.0.1", 7878, client_id=1, log_level=LogLevel.DEBUG)
+client = RitsuClient("127.0.0.1", 7878, client_id=1, log_level=LogLevel.DEBUG)
 ```
 
 ### Retry and Timeout Customization
@@ -136,7 +136,7 @@ client = RtClient("127.0.0.1", 7878, client_id=1, log_level=LogLevel.DEBUG)
 Communication timeouts and retry counts can be adjusted via the `Config` instance:
 
 ```python
-client = RtClient("127.0.0.1", 7878, client_id=1)
+client = RitsuClient("127.0.0.1", 7878, client_id=1)
 # Adjust retries for high-jitter environments if necessary
 client.config.RETRY_COUNT_READY = 5
 client.config.RETRY_SEC_READY = 0.050

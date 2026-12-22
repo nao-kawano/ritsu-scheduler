@@ -25,7 +25,7 @@ To understand how the scheduler manages execution, we distinguish between the sc
 
 ## Configuration File (TOML)
 
-The scheduler execution rules and server parameters are defined in a TOML configuration file. A sample template is available at [rt-server-rs/config.toml](../../rt-server-rs/config.toml).
+The scheduler execution rules and server parameters are defined in a TOML configuration file. A sample template is available at [ritsu-server-rs/config.toml](../../ritsu-server-rs/config.toml).
 
 By default, the server reads `config.toml` from the current working directory, but a custom file path can also be specified via command-line options (`--config`).
 
@@ -184,7 +184,7 @@ Per-client configuration options:
   - Incremented by `1` whenever the client is in `Overrun`, `Late`, or `Skip` state at cycle start.
   - Reset to `0` **only** upon normal completion (`Running -> Idle`), absorbing transient single-cycle spikes while still detecting chronic overruns, unresponsive hangs, and cascaded skips.
 - **No Lower-Bound Constraint**: Any non-zero value (`1`–`255`) is accepted, allowing strict single-fault stops (`1`) on lossless transports such as loopback.
-- **UDP Packet Loss Guidance**: Because `rt-client-rs` defaults to a `READY` retransmission timeout of `interval_sec * 2.2`, a single lost packet when execution completes late within a target period `T` (e.g., after `0.8T`) can cause up to 3 consecutive `Late` target cycles before recovery (`d + 2.2T < 3.2T < 4.0T`). Over UDP, setting **`4` or higher** is recommended if you want to tolerate a single packet loss retry without triggering fail-safe shutdown.
+- **UDP Packet Loss Guidance**: Because `ritsu-client-rs` defaults to a `READY` retransmission timeout of `interval_sec * 2.2`, a single lost packet when execution completes late within a target period `T` (e.g., after `0.8T`) can cause up to 3 consecutive `Late` target cycles before recovery (`d + 2.2T < 3.2T < 4.0T`). Over UDP, setting **`4` or higher** is recommended if you want to tolerate a single packet loss retry without triggering fail-safe shutdown.
 
 #### Display Name (Key: `display_name`)
 
@@ -299,7 +299,7 @@ Due to `flexi_logger` architecture, the console log stream (`duplicate_to_stderr
 - The startup log banner explicitly reports clamped levels:
   ```
   - Log level: info (clamped from debug)
-  - Log file: logs/rt-server.log
+  - Log file: logs/ritsu-server.log
   - Log file level: info
   ```
 - If file logging is disabled, the console log level operates independently without clamping.

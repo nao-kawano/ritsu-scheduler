@@ -2,16 +2,16 @@
 
 ## 1. Overview
 
-`rt-client` is a lightweight Rust client library for the Ritsu process scheduler.
+`ritsu-client` is a lightweight Rust client library for the Ritsu process scheduler.
 
-- **Minimal Dependencies**: Lightweight footprint, building only on standard UDP sockets and minimal dependencies (`log`, `rt-message`, and `windows` for multimedia timers on Windows).
-- **Safe & Ergonomic Rust API**: Idiomatic Rust types (`RtClient`, `MessageType`, `Message`) without unsafe blocks in user-facing code.
+- **Minimal Dependencies**: Lightweight footprint, building only on standard UDP sockets and minimal dependencies (`log`, `ritsu-message`, and `windows` for multimedia timers on Windows).
+- **Safe & Ergonomic Rust API**: Idiomatic Rust types (`RitsuClient`, `MessageType`, `Message`) without unsafe blocks in user-facing code.
 - **Deterministic & Synchronous**: Orchestrates process execution through explicit `wait_next()` and `notify_done()` cycles.
 - **Cross-Platform**: Works identically across Linux and Windows (with automatic 1ms timer precision handling).
 
 ## 2. Installation / Setup
 
-You can add `rt-client` to your Cargo project (`Cargo.toml`) via a local path or directly via Git.
+You can add `ritsu-client` to your Cargo project (`Cargo.toml`) via a local path or directly via Git.
 
 ### Local Path Dependency
 
@@ -19,7 +19,7 @@ If you have cloned the `ritsu-scheduler` repository locally:
 
 ```toml
 [dependencies]
-rt-client = { path = "path/to/ritsu-scheduler/rt-client-rs" }
+ritsu-client = { path = "path/to/ritsu-scheduler/ritsu-client-rs" }
 ```
 
 ### Direct Git Dependency
@@ -28,23 +28,23 @@ You can also depend on the repository directly from GitHub:
 
 ```toml
 [dependencies]
-rt-client = { git = "https://github.com/nao-kawano/ritsu-scheduler.git" }
+ritsu-client = { git = "https://github.com/nao-kawano/ritsu-scheduler.git" }
 ```
 
-Cargo automatically discovers and resolves the workspace package `rt-client` and its internal message format dependency `rt-message`.
+Cargo automatically discovers and resolves the workspace package `ritsu-client` and its internal message format dependency `ritsu-message`.
 
 ## 3. Quick Start
 
 Here is a minimal example demonstrating how to connect to the scheduler server, participate in the deterministic scheduling loop, and exit cleanly:
 
 ```rust
-use rt_client::{MessageType, RtClient};
+use ritsu_client::{MessageType, RitsuClient};
 use std::thread;
 use std::time::Duration;
 
 fn main() {
     // Initialize client config (host, port, client_id, interval_sec, startup_wait_sec)
-    let mut client = RtClient::new("127.0.0.1", 7878, 1, 2.0, 60.0);
+    let mut client = RitsuClient::new("127.0.0.1", 7878, 1, 2.0, 60.0);
 
     // Join the scheduler server
     if !client.join() {
@@ -100,22 +100,22 @@ fn main() {
 
 ## 4. Running the Example
 
-`rt-client-rs` includes a standalone example runner (`examples/example_rs.rs`) for quick connection testing and verification without writing extra code.
+`ritsu-client-rs` includes a standalone example runner (`examples/example_rs.rs`) for quick connection testing and verification without writing extra code.
 
 ### From the Repository Root
 
 ```bash
 # Display help and available options
-cargo run --package rt-client --example example_rs -- --help
+cargo run --package ritsu-client --example example_rs -- --help
 
 # Run the example client
-cargo run --package rt-client --example example_rs -- --host 127.0.0.1 --port 7878 --client-id 1 --interval-sec 2.0 --proc-time-sec 0.4 --proc-count 5
+cargo run --package ritsu-client --example example_rs -- --host 127.0.0.1 --port 7878 --client-id 1 --interval-sec 2.0 --proc-time-sec 0.4 --proc-count 5
 ```
 
-### From the `rt-client-rs` Directory
+### From the `ritsu-client-rs` Directory
 
 ```bash
-cd rt-client-rs
+cd ritsu-client-rs
 cargo run --example example_rs -- --host 127.0.0.1 --port 7878 --client-id 1
 ```
 
@@ -148,10 +148,10 @@ env_logger::init();
 
 ### Retry and Timeout Customization
 
-Communication timeouts and retry counts can be customized directly on the client's `config` field (`RtClientConfig`):
+Communication timeouts and retry counts can be customized directly on the client's `config` field (`RitsuClientConfig`):
 
 ```rust
-let mut client = RtClient::new("127.0.0.1", 7878, 1, 2.0, 60.0);
+let mut client = RitsuClient::new("127.0.0.1", 7878, 1, 2.0, 60.0);
 
 // Adjust retries and timeouts for high-jitter environments if necessary
 client.config.retry_sec_ready = 0.050;

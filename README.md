@@ -1,5 +1,5 @@
 <h1>
-  <img src="rt-vis-rs/src-tauri/icons/128x128@2x.png" alt="" width="40" align="absmiddle" />
+  <img src="ritsu-vis-rs/src-tauri/icons/128x128@2x.png" alt="" width="40" align="absmiddle" />
   Ritsu: A Deterministic Process Scheduler
 </h1>
 
@@ -12,7 +12,7 @@
 
 A lightweight process scheduler that deterministically coordinates multi-process pipelines based on periodic cycles and DAG dependencies.
 
-![Ritsu Visualizer Screenshot](docs/assets/rt-vis_screenshot.png)
+![Ritsu Visualizer Screenshot](docs/assets/ritsu-vis_screenshot.png)
 
 Note: Ritsu targets predictable, soft real-time coordination and reproducible execution order across processes, not hard real-time execution guarantees.
 
@@ -35,12 +35,12 @@ Note: Ritsu targets predictable, soft real-time coordination and reproducible ex
   <tbody>
     <tr>
       <td align="center" width="50%">
-        <img src="docs/assets/rt-vis_create-client-edit.png" width="400" /><br />
+        <img src="docs/assets/ritsu-vis_create-client-edit.png" width="400" /><br />
         <strong>Client &amp; DAG Configuration</strong><br />
         Design client schedules, DAG dependencies, and fail-safe limits interactively.
       </td>
       <td align="center" width="50%">
-        <img src="docs/assets/rt-vis_create-realtime-validation.png" width="400" /><br />
+        <img src="docs/assets/ritsu-vis_create-realtime-validation.png" width="400" /><br />
         <strong>Real-Time Validation &amp; Planned Load</strong><br />
         Spot deadline overruns, skipped cycles, and peak load immediately while editing.
       </td>
@@ -57,24 +57,24 @@ Note: Ritsu targets predictable, soft real-time coordination and reproducible ex
   <tbody>
     <tr>
       <td align="center" width="50%">
-        <img src="docs/assets/rt-vis_analyze-actual-overlay.png" width="400" /><br />
+        <img src="docs/assets/ritsu-vis_analyze-actual-overlay.png" width="400" /><br />
         <strong>Actual vs. Planned Overlay &amp; Client Stats</strong><br />
         Compare actual runs against your plan at microsecond precision to uncover drift and tight budget margins.
       </td>
       <td align="center" width="50%">
-        <img src="docs/assets/rt-vis_analyze-system-health.png" width="400" /><br />
+        <img src="docs/assets/ritsu-vis_analyze-system-health.png" width="400" /><br />
         <strong>System Health Overview</strong><br />
         Assess overall stability, session termination status, and per-client health at a glance.
       </td>
     </tr>
     <tr>
       <td align="center" width="50%">
-        <img src="docs/assets/rt-vis_analyze-events.png" width="400" /><br />
+        <img src="docs/assets/ritsu-vis_analyze-events.png" width="400" /><br />
         <strong>Anomaly Filtering &amp; Timeline Jump</strong><br />
         Filter anomalies and jump straight to the exact cycle on the timeline.
       </td>
       <td align="center" width="50%">
-        <img src="docs/assets/rt-vis_analyze-jitter-concurrency.png" width="400" /><br />
+        <img src="docs/assets/ritsu-vis_analyze-jitter-concurrency.png" width="400" /><br />
         <strong>Cycle Jitter &amp; Concurrency Analysis</strong><br />
         Measure cycle jitter and compare planned vs. actual concurrency to diagnose load bottlenecks.
       </td>
@@ -91,7 +91,7 @@ Ritsu fills that gap as a lightweight, standalone coordinator:
 - **Minimal Footprint**: Pure standard-library client integration over UDP (modular transport), with no heavy runtime dependencies or invasive build requirements.
 - **Control-Plane Focus**: Manages execution timing, DAG dependencies, and lifecycle states—leaving data transport (such as [Eclipse iceoryx2](demo/iceoryx2-pipeline/README.md), ROS topics, or custom IPC) completely up to you.
 - **Deterministic & Fail-Safe**: Handles overruns and cycle skips predictably, supporting both automatic fail-safe shutdown and safe client-side recovery.
-- **Simulate Before You Deploy**: Visually design and validate schedules in `rt-vis`, then verify actual runtime logs against your plan.
+- **Simulate Before You Deploy**: Visually design and validate schedules in `ritsu-vis`, then verify actual runtime logs against your plan.
 
 ## Quickstart
 
@@ -108,7 +108,7 @@ Experience Ritsu's deterministic scheduling through self-contained reference dem
 
 ### Run & Inspect
 
-1. **Run a demo** (automatically builds and launches `rt-server` and all client nodes in dedicated console windows):
+1. **Run a demo** (automatically builds and launches `ritsu-server` and all client nodes in dedicated console windows):
    - **Windows (PowerShell):**
      ```powershell
      # e.g., demo/robot-pipeline or demo/iceoryx2-pipeline
@@ -122,16 +122,16 @@ Experience Ritsu's deterministic scheduling through self-contained reference dem
      ./run_demo.sh
      ```
 
-2. **Inspect with the visualizer (`rt-vis`)**:  
-   Launch `rt-vis` and open `demo/<demo-name>/logs/rt-server.log` in **Analyze** mode to inspect scheduled vs. actual timelines, timing statistics, and anomaly events:
-   - **Pre-built binary (Windows / Linux x64):** Download the latest release from [GitHub Releases](https://github.com/nao-kawano/ritsu-scheduler/releases) and run `rt-vis.exe` (Windows) or `./rt-vis.AppImage` (Linux x64).
+2. **Inspect with the visualizer (`ritsu-vis`)**:  
+   Launch `ritsu-vis` and open `demo/<demo-name>/logs/ritsu-server.log` in **Analyze** mode to inspect scheduled vs. actual timelines, timing statistics, and anomaly events:
+   - **Pre-built binary (Windows / Linux x64):** Download the latest release from [GitHub Releases](https://github.com/nao-kawano/ritsu-scheduler/releases) and run `ritsu-vis.exe` (Windows) or `./ritsu-vis.AppImage` (Linux x64).
    - **From source (Windows / Linux / macOS, requires Rust >= 1.94, Node.js >= 22.12):**
      ```bash
      # Install frontend dependencies (first time only)
-     npm --prefix rt-vis-rs install
+     npm --prefix ritsu-vis-rs install
 
      # Launch visualizer in development mode
-     npm --prefix rt-vis-rs run tauri dev
+     npm --prefix ritsu-vis-rs run tauri dev
      ```
 
 Refer to each demo's guide in the table above for architecture diagrams, OS-specific prerequisites, and cycle-by-cycle scenario details.
@@ -176,14 +176,14 @@ sequenceDiagram
 
 ## Repository Structure
 
-- **[rt-config-rs](./rt-config-rs)**: Common configuration structures and validation logic shared between the scheduler and visualization tools.
-- **[rt-core-rs](./rt-core-rs)**: The core scheduling logic. Manages client scheduling states and dependency resolution.
-- **[rt-server-rs](./rt-server-rs)**: The Ritsu scheduler server. Responsible for client management, timing control, and coordinating execution with the core scheduler.
-- **[rt-message-rs](./rt-message-rs)**: Common message types and serialization protocol used for server-client communication.
-- **[rt-client-rs](./rt-client-rs)**: Client library for Rust.
-- **[rt-client-py](./rt-client-py)**: Client library for Python.
-- **[rt-client-c](./rt-client-c)**: Client library for C/C++.
-- **[rt-vis-rs](./rt-vis-rs)**: Tauri-based visualizer application for schedule configuration, simulation, execution log analysis, and timing statistics.
+- **[ritsu-config-rs](./ritsu-config-rs)**: Common configuration structures and validation logic shared between the scheduler and visualization tools.
+- **[ritsu-core-rs](./ritsu-core-rs)**: The core scheduling logic. Manages client scheduling states and dependency resolution.
+- **[ritsu-server-rs](./ritsu-server-rs)**: The Ritsu scheduler server. Responsible for client management, timing control, and coordinating execution with the core scheduler.
+- **[ritsu-message-rs](./ritsu-message-rs)**: Common message types and serialization protocol used for server-client communication.
+- **[ritsu-client-rs](./ritsu-client-rs)**: Client library for Rust.
+- **[ritsu-client-py](./ritsu-client-py)**: Client library for Python.
+- **[ritsu-client-c](./ritsu-client-c)**: Client library for C/C++.
+- **[ritsu-vis-rs](./ritsu-vis-rs)**: Tauri-based visualizer application for schedule configuration, simulation, execution log analysis, and timing statistics.
 - **[demo](./demo)**: Reference demos showcasing multi-language DAG orchestration and external data-plane integration.
 
 ## Documentation

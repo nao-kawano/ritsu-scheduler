@@ -107,20 +107,20 @@ Due to the architectural design of `flexi_logger`, the console duplication strea
 - The startup log banner explicitly displays when clamping has occurred:
   ```
   - Log level: info (clamped from debug)
-  - Log file: logs/rt-server.log
+  - Log file: logs/ritsu-server.log
   - Log file level: info
   ```
 - When file logging is disabled (via `--no-log-file` or omitting `log_file_dir`), the console operates independently at its requested log level without clamping.
 
 ## Startup 5-Generation Log Rotation
 
-To prevent unintended log file growth and accidental log erasure upon restart while keeping file access simple and predictable for external visualization tools (such as `rt-vis`):
+To prevent unintended log file growth and accidental log erasure upon restart while keeping file access simple and predictable for external visualization tools (such as `ritsu-vis`):
 
-- **Predictable Active File:** The active log is always written to `{file_basename}.log` (default: `rt-server.log`).
+- **Predictable Active File:** The active log is always written to `{file_basename}.log` (default: `ritsu-server.log`).
 - **Startup Shift Rotation:** Whenever the server starts with file logging enabled, existing log files in the target directory are automatically shifted:
-  1. The oldest backup (`rt-server.5.log`) is removed if it exists.
-  2. Existing backup files are shifted down in descending order: `rt-server.4.log` -> `rt-server.5.log`, ..., `rt-server.1.log` -> `rt-server.2.log`.
-  3. The previous active log `rt-server.log` is renamed to `rt-server.1.log`.
-  4. A fresh `rt-server.log` is opened for the new session.
+  1. The oldest backup (`ritsu-server.5.log`) is removed if it exists.
+  2. Existing backup files are shifted down in descending order: `ritsu-server.4.log` -> `ritsu-server.5.log`, ..., `ritsu-server.1.log` -> `ritsu-server.2.log`.
+  3. The previous active log `ritsu-server.log` is renamed to `ritsu-server.1.log`.
+  4. A fresh `ritsu-server.log` is opened for the new session.
 - **Generation Limit:** Up to 5 backup generations (`.1.log` through `.5.log`) are retained by default (`max_backups = 5`).
 - **Fault Tolerance:** If file deletion or renaming fails (e.g., due to file locking by another application), a warning is printed to stderr and server startup proceeds without crashing.
