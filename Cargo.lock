@@ -2905,28 +2905,28 @@ dependencies = [
 ]
 
 [[package]]
-name = "rt-client"
+name = "ritsu-client"
 version = "0.4.0"
 dependencies = [
  "chrono",
  "clap",
  "flexi_logger",
  "log",
- "rt-message",
+ "ritsu-message",
  "windows",
 ]
 
 [[package]]
-name = "rt-config"
+name = "ritsu-config"
 version = "0.4.0"
 dependencies = [
- "rt-message",
+ "ritsu-message",
  "serde",
  "toml",
 ]
 
 [[package]]
-name = "rt-core"
+name = "ritsu-core"
 version = "0.3.0"
 dependencies = [
  "flexi_logger",
@@ -2934,32 +2934,32 @@ dependencies = [
 ]
 
 [[package]]
-name = "rt-message"
+name = "ritsu-message"
 version = "0.1.0"
 
 [[package]]
-name = "rt-server"
+name = "ritsu-server"
 version = "0.6.0"
 dependencies = [
  "clap",
  "ctrlc",
  "flexi_logger",
  "log",
- "rt-config",
- "rt-core",
- "rt-message",
+ "ritsu-config",
+ "ritsu-core",
+ "ritsu-message",
  "toml",
 ]
 
 [[package]]
-name = "rt-vis"
+name = "ritsu-vis"
 version = "0.7.0"
 dependencies = [
  "chrono",
  "flexi_logger",
  "log",
- "rt-config",
- "rt-core",
+ "ritsu-config",
+ "ritsu-core",
  "serde",
  "serde_json",
  "tauri",
