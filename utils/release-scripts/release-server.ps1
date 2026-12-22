@@ -16,7 +16,7 @@ if ([string]::IsNullOrEmpty($Version)) {
     Write-Host "--------------------------------------------------" -ForegroundColor Cyan
     Write-Host " Ritsu Server Release Builder (win-x64) " -ForegroundColor Cyan
     Write-Host "--------------------------------------------------" -ForegroundColor Cyan
-    $InputVer = Read-Host "Enter rt-server version [Default: 0.1.0]"
+    $InputVer = Read-Host "Enter ritsu-server version [Default: 0.1.0]"
     if ([string]::IsNullOrEmpty($InputVer)) {
         $Version = "0.1.0"
     } else {
@@ -25,7 +25,7 @@ if ([string]::IsNullOrEmpty($Version)) {
 }
 
 # Define output and package directory paths
-$PkgName = "rt-server-${Version}-win-x64"
+$PkgName = "ritsu-server-${Version}-win-x64"
 $ReleaseDir = Join-Path $RootDir "utils\release-pkg"
 $OutputDir = Join-Path $ReleaseDir $PkgName
 
@@ -36,18 +36,18 @@ if (Test-Path $OutputDir) {
 }
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 
-# Step 2: Build Rust server and other workspace members except rt-vis
-Write-Host "[2/3] Building Rust binaries (excluding rt-vis)..." -ForegroundColor Yellow
-cargo build --release --workspace --exclude rt-vis
+# Step 2: Build Rust server and other workspace members except ritsu-vis
+Write-Host "[2/3] Building Rust binaries (excluding ritsu-vis)..." -ForegroundColor Yellow
+cargo build --release --workspace --exclude ritsu-vis
 if ($LASTEXITCODE -ne 0) { throw "Failed to build Rust binaries." }
 
 # Step 3: Collect build artifacts into the output directory
 Write-Host "[3/3] Collecting build artifacts..." -ForegroundColor Yellow
-Copy-Item (Join-Path $RootDir "target\release\rt-server.exe") (Join-Path $OutputDir "rt-server.exe")
-Copy-Item (Join-Path $RootDir "rt-server-rs\config.toml") (Join-Path $OutputDir "config.toml")
+Copy-Item (Join-Path $RootDir "target\release\ritsu-server.exe") (Join-Path $OutputDir "ritsu-server.exe")
+Copy-Item (Join-Path $RootDir "ritsu-server-rs\config.toml") (Join-Path $OutputDir "config.toml")
 Copy-Item (Join-Path $RootDir "LICENSE") (Join-Path $OutputDir "LICENSE.txt")
-Copy-Item (Join-Path $RootDir "rt-server-rs\readme-release.txt") (Join-Path $OutputDir "README.txt")
+Copy-Item (Join-Path $RootDir "ritsu-server-rs\readme-release.txt") (Join-Path $OutputDir "README.txt")
 
 
-Write-Host "`n✨ rt-server packaging completed successfully. ✨" -ForegroundColor Green
+Write-Host "`n✨ ritsu-server packaging completed successfully. ✨" -ForegroundColor Green
 Write-Host "Output path: $OutputDir" -ForegroundColor Green

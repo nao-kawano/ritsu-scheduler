@@ -12,17 +12,17 @@ By default, the server loads "config.toml" from the current working directory.
 
 Windows (Command Prompt / PowerShell):
 
-    .\rt-server.exe
-    .\rt-server.exe --config path\to\your_config.toml
-    .\rt-server.exe --log-level debug --no-log-file
+    .\ritsu-server.exe
+    .\ritsu-server.exe --config path\to\your_config.toml
+    .\ritsu-server.exe --log-level debug --no-log-file
 
 Linux (Terminal):
 
-    ./rt-server
-    ./rt-server --config path/to/your_config.toml
-    ./rt-server --log-level debug --no-log-file
+    ./ritsu-server
+    ./ritsu-server --config path/to/your_config.toml
+    ./ritsu-server --log-level debug --no-log-file
 
-If "./rt-server" lacks execute permission after extraction, run "chmod +x rt-server" first.
+If "./ritsu-server" lacks execute permission after extraction, run "chmod +x ritsu-server" first.
 
 Common command-line options:
 - -c, --config <FILE>       : Path to the configuration file (default: ./config.toml).
@@ -34,8 +34,8 @@ Common command-line options:
 
 ■ Log Output & Rotation
 
-When file logging is enabled (the default sample config sets log_file_dir = "./logs"), logs are written asynchronously to "rt-server.log" located relative to the configuration file.
-On each startup, existing logs are automatically shifted into backup files (up to 5 generations: rt-server.1.log through rt-server.5.log) to prevent data loss.
+When file logging is enabled (the default sample config sets log_file_dir = "./logs"), logs are written asynchronously to "ritsu-server.log" located relative to the configuration file.
+On each startup, existing logs are automatically shifted into backup files (up to 5 generations: ritsu-server.1.log through ritsu-server.5.log) to prevent data loss.
 
 ■ Prerequisites
 

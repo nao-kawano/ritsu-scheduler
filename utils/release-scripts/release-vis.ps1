@@ -16,7 +16,7 @@ if ([string]::IsNullOrEmpty($Version)) {
     Write-Host "--------------------------------------------------" -ForegroundColor Cyan
     Write-Host " Ritsu Visualizer Release Builder (win-x64) " -ForegroundColor Cyan
     Write-Host "--------------------------------------------------" -ForegroundColor Cyan
-    $InputVer = Read-Host "Enter rt-vis version [Default: 0.1.0]"
+    $InputVer = Read-Host "Enter ritsu-vis version [Default: 0.1.0]"
     if ([string]::IsNullOrEmpty($InputVer)) {
         $Version = "0.1.0"
     } else {
@@ -25,7 +25,7 @@ if ([string]::IsNullOrEmpty($Version)) {
 }
 
 # Define output and package directory paths
-$PkgName = "rt-vis-${Version}-win-x64"
+$PkgName = "ritsu-vis-${Version}-win-x64"
 $ReleaseDir = Join-Path $RootDir "utils\release-pkg"
 $OutputDir = Join-Path $ReleaseDir $PkgName
 
@@ -38,7 +38,7 @@ New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 
 # Step 2: Build the Tauri visualizer app
 Write-Host "[2/3] Building Tauri application..." -ForegroundColor Yellow
-Push-Location "rt-vis-rs"
+Push-Location "ritsu-vis-rs"
 npm run tauri build
 if ($LASTEXITCODE -ne 0) { 
     Pop-Location
@@ -48,11 +48,11 @@ Pop-Location
 
 # Step 3: Collect build artifacts into the output directory
 Write-Host "[3/3] Collecting build artifacts..." -ForegroundColor Yellow
-Copy-Item (Join-Path $RootDir "target\release\rt-vis.exe") (Join-Path $OutputDir "rt-vis.exe")
+Copy-Item (Join-Path $RootDir "target\release\ritsu-vis.exe") (Join-Path $OutputDir "ritsu-vis.exe")
 Copy-Item (Join-Path $RootDir "LICENSE") (Join-Path $OutputDir "LICENSE.txt")
-Copy-Item (Join-Path $RootDir "rt-vis-rs\readme-release.txt") (Join-Path $OutputDir "README.txt")
+Copy-Item (Join-Path $RootDir "ritsu-vis-rs\readme-release.txt") (Join-Path $OutputDir "README.txt")
 
 
 
-Write-Host "`n✨ rt-vis packaging completed successfully. ✨" -ForegroundColor Green
+Write-Host "`n✨ ritsu-vis packaging completed successfully. ✨" -ForegroundColor Green
 Write-Host "Output path: $OutputDir" -ForegroundColor Green

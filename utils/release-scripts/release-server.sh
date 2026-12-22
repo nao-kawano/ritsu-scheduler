@@ -14,7 +14,7 @@
 # limitations under the License.
 # ==============================================================================
 #
-# Builds a statically linked Linux x64 rt-server binary (musl) and packages it
+# Builds a statically linked Linux x64 ritsu-server binary (musl) and packages it
 # into both an extracted directory and a .tar.gz archive under utils/release-pkg.
 
 set -euo pipefail
@@ -31,7 +31,7 @@ usage() {
     cat <<'EOF'
 Usage: release-server.sh [OPTIONS] [VERSION]
 
-Build and package rt-server for Linux x64 (musl static binary).
+Build and package ritsu-server for Linux x64 (musl static binary).
 
 Options:
   -v, --version <VER>  Specify package version (defaults to Cargo.toml version)
@@ -122,9 +122,9 @@ EOF
     exit 1
 fi
 
-CARGO_VERSION="$(read_cargo_version "${ROOT_DIR}/rt-server-rs/Cargo.toml")"
+CARGO_VERSION="$(read_cargo_version "${ROOT_DIR}/ritsu-server-rs/Cargo.toml")"
 if [[ -z "${CARGO_VERSION}" ]]; then
-    echo "Error: Failed to determine version from rt-server-rs/Cargo.toml." >&2
+    echo "Error: Failed to determine version from ritsu-server-rs/Cargo.toml." >&2
     exit 1
 fi
 
@@ -132,7 +132,7 @@ if [[ -z "${VERSION}" ]]; then
     echo "--------------------------------------------------"
     echo " Ritsu Server Release Builder (linux-x64)"
     echo "--------------------------------------------------"
-    read -r -p "Enter rt-server version [Default: ${CARGO_VERSION}]: " INPUT_VER
+    read -r -p "Enter ritsu-server version [Default: ${CARGO_VERSION}]: " INPUT_VER
     if [[ -z "${INPUT_VER}" ]]; then
         VERSION="${CARGO_VERSION}"
     else
@@ -141,7 +141,7 @@ if [[ -z "${VERSION}" ]]; then
 fi
 
 if [[ "${VERSION}" != "${CARGO_VERSION}" ]]; then
-    echo "Warning: Specified version (${VERSION}) differs from rt-server-rs/Cargo.toml (${CARGO_VERSION})." >&2
+    echo "Warning: Specified version (${VERSION}) differs from ritsu-server-rs/Cargo.toml (${CARGO_VERSION})." >&2
     if [[ "${AUTO_YES}" != true ]]; then
         read -r -p "Continue anyway? [y/N]: " CONFIRM
         if [[ ! "${CONFIRM}" =~ ^[Yy]$ ]]; then
@@ -153,7 +153,7 @@ fi
 
 # --- Package Build & Assembly ---
 
-PKG_NAME="rt-server-${VERSION}-linux-x64"
+PKG_NAME="ritsu-server-${VERSION}-linux-x64"
 RELEASE_DIR="${ROOT_DIR}/utils/release-pkg"
 OUTPUT_DIR="${RELEASE_DIR}/${PKG_NAME}"
 ARCHIVE_PATH="${RELEASE_DIR}/${PKG_NAME}.tar.gz"
@@ -163,26 +163,26 @@ echo "[1/4] Cleaning up output directory and archive..."
 rm -rf "${OUTPUT_DIR}" "${ARCHIVE_PATH}"
 mkdir -p "${OUTPUT_DIR}"
 
-echo "[2/4] Building rt-server static binary (${TARGET_TRIPLE})..."
-cargo build --release --target "${TARGET_TRIPLE}" -p rt-server
+echo "[2/4] Building ritsu-server static binary (${TARGET_TRIPLE})..."
+cargo build --release --target "${TARGET_TRIPLE}" -p ritsu-server
 
-BINARY_SRC="${ROOT_DIR}/target/${TARGET_TRIPLE}/release/rt-server"
+BINARY_SRC="${ROOT_DIR}/target/${TARGET_TRIPLE}/release/ritsu-server"
 if [[ ! -f "${BINARY_SRC}" ]]; then
     echo "Error: Expected binary not found at '${BINARY_SRC}'." >&2
     exit 1
 fi
 
 echo "[3/4] Collecting build artifacts..."
-cp "${BINARY_SRC}" "${OUTPUT_DIR}/rt-server"
-chmod 755 "${OUTPUT_DIR}/rt-server"
-cp "${ROOT_DIR}/rt-server-rs/config.toml" "${OUTPUT_DIR}/config.toml"
+cp "${BINARY_SRC}" "${OUTPUT_DIR}/ritsu-server"
+chmod 755 "${OUTPUT_DIR}/ritsu-server"
+cp "${ROOT_DIR}/ritsu-server-rs/config.toml" "${OUTPUT_DIR}/config.toml"
 cp "${ROOT_DIR}/LICENSE" "${OUTPUT_DIR}/LICENSE.txt"
-cp "${ROOT_DIR}/rt-server-rs/readme-release.txt" "${OUTPUT_DIR}/README.txt"
+cp "${ROOT_DIR}/ritsu-server-rs/readme-release.txt" "${OUTPUT_DIR}/README.txt"
 
 echo "[4/4] Creating .tar.gz archive..."
 tar -czf "${ARCHIVE_PATH}" -C "${RELEASE_DIR}" "${PKG_NAME}"
 
 echo ""
-echo "rt-server packaging completed successfully."
+echo "ritsu-server packaging completed successfully."
 echo "Directory: ${OUTPUT_DIR}"
 echo "Archive:   ${ARCHIVE_PATH}"

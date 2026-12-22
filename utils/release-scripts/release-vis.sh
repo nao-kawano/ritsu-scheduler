@@ -14,7 +14,7 @@
 # limitations under the License.
 # ==============================================================================
 #
-# Builds the rt-vis Linux x64 AppImage inside an isolated Ubuntu 24.04 Docker
+# Builds the ritsu-vis Linux x64 AppImage inside an isolated Ubuntu 24.04 Docker
 # container and packages it into both an extracted directory and a .tar.gz archive.
 
 set -euo pipefail
@@ -32,7 +32,7 @@ usage() {
     cat <<'EOF'
 Usage: release-vis.sh [OPTIONS] [VERSION]
 
-Build and package rt-vis (Visualizer) AppImage for Linux x64 using Docker (Ubuntu 24.04).
+Build and package ritsu-vis (Visualizer) AppImage for Linux x64 using Docker (Ubuntu 24.04).
 
 Options:
   -v, --version <VER>  Specify package version (defaults to Cargo.toml version)
@@ -134,12 +134,12 @@ EOF
     exit 1
 fi
 
-CARGO_VERSION="$(read_cargo_version "${ROOT_DIR}/rt-vis-rs/src-tauri/Cargo.toml")"
-TAURI_VERSION="$(read_json_version "${ROOT_DIR}/rt-vis-rs/src-tauri/tauri.conf.json")"
-NPM_VERSION="$(read_json_version "${ROOT_DIR}/rt-vis-rs/package.json")"
+CARGO_VERSION="$(read_cargo_version "${ROOT_DIR}/ritsu-vis-rs/src-tauri/Cargo.toml")"
+TAURI_VERSION="$(read_json_version "${ROOT_DIR}/ritsu-vis-rs/src-tauri/tauri.conf.json")"
+NPM_VERSION="$(read_json_version "${ROOT_DIR}/ritsu-vis-rs/package.json")"
 
 if [[ -z "${CARGO_VERSION}" ]]; then
-    echo "Error: Failed to determine version from rt-vis-rs/src-tauri/Cargo.toml." >&2
+    echo "Error: Failed to determine version from ritsu-vis-rs/src-tauri/Cargo.toml." >&2
     exit 1
 fi
 
@@ -147,7 +147,7 @@ if [[ -z "${VERSION}" ]]; then
     echo "--------------------------------------------------"
     echo " Ritsu Visualizer Release Builder (linux-x64)"
     echo "--------------------------------------------------"
-    read -r -p "Enter rt-vis version [Default: ${CARGO_VERSION}]: " INPUT_VER
+    read -r -p "Enter ritsu-vis version [Default: ${CARGO_VERSION}]: " INPUT_VER
     if [[ -z "${INPUT_VER}" ]]; then
         VERSION="${CARGO_VERSION}"
     else
@@ -159,9 +159,9 @@ if [[ "${VERSION}" != "${CARGO_VERSION}" || "${VERSION}" != "${TAURI_VERSION}" |
     cat >&2 <<EOF
 Warning: Version mismatch detected.
   Target package version:                ${VERSION}
-  rt-vis-rs/src-tauri/Cargo.toml:        ${CARGO_VERSION}
-  rt-vis-rs/src-tauri/tauri.conf.json:   ${TAURI_VERSION}
-  rt-vis-rs/package.json:                ${NPM_VERSION}
+  ritsu-vis-rs/src-tauri/Cargo.toml:        ${CARGO_VERSION}
+  ritsu-vis-rs/src-tauri/tauri.conf.json:   ${TAURI_VERSION}
+  ritsu-vis-rs/package.json:                ${NPM_VERSION}
 EOF
     if [[ "${AUTO_YES}" != true ]]; then
         read -r -p "Continue anyway? [y/N]: " CONFIRM
@@ -174,7 +174,7 @@ fi
 
 # --- Docker Image Preparation ---
 
-PKG_NAME="rt-vis-${VERSION}-linux-x64"
+PKG_NAME="ritsu-vis-${VERSION}-linux-x64"
 RELEASE_DIR="${ROOT_DIR}/utils/release-pkg"
 OUTPUT_DIR="${RELEASE_DIR}/${PKG_NAME}"
 ARCHIVE_PATH="${RELEASE_DIR}/${PKG_NAME}.tar.gz"
@@ -194,7 +194,7 @@ echo "[2/5] Cleaning up output directory and archive..."
 rm -rf "${OUTPUT_DIR}" "${ARCHIVE_PATH}"
 mkdir -p "${OUTPUT_DIR}"
 
-echo "[3/5] Building rt-vis AppImage inside Ubuntu 24.04 container..."
+echo "[3/5] Building ritsu-vis AppImage inside Ubuntu 24.04 container..."
 HOST_UID="$(id -u)"
 HOST_GID="$(id -g)"
 
@@ -214,9 +214,9 @@ docker run --rm \
         rm -rf /work && mkdir -p /work
         tar -C /src \
             --exclude="./target" \
-            --exclude="./rt-vis-rs/node_modules" \
-            --exclude="./rt-vis-rs/dist" \
-            --exclude="./rt-vis-rs/src-tauri/target" \
+            --exclude="./ritsu-vis-rs/node_modules" \
+            --exclude="./ritsu-vis-rs/dist" \
+            --exclude="./ritsu-vis-rs/src-tauri/target" \
             --exclude="./.git" \
             --exclude="./.agent-memory" \
             --exclude="./_tmp" \
@@ -224,7 +224,7 @@ docker run --rm \
             --exclude="./demo" \
             -cf - . | tar -C /work -xf -
 
-        cd /work/rt-vis-rs
+        cd /work/ritsu-vis-rs
         npm ci
         npm run tauri build -- --bundles appimage
 
@@ -234,13 +234,13 @@ docker run --rm \
             exit 1
         fi
 
-        cp "${appimages[0]}" /out/rt-vis.AppImage
-        chmod 755 /out/rt-vis.AppImage
-        chown "${HOST_UID}:${HOST_GID}" /out/rt-vis.AppImage
+        cp "${appimages[0]}" /out/ritsu-vis.AppImage
+        chmod 755 /out/ritsu-vis.AppImage
+        chown "${HOST_UID}:${HOST_GID}" /out/ritsu-vis.AppImage
     '
 
-if [[ ! -f "${OUTPUT_DIR}/rt-vis.AppImage" ]]; then
-    echo "Error: Expected AppImage was not created at '${OUTPUT_DIR}/rt-vis.AppImage'." >&2
+if [[ ! -f "${OUTPUT_DIR}/ritsu-vis.AppImage" ]]; then
+    echo "Error: Expected AppImage was not created at '${OUTPUT_DIR}/ritsu-vis.AppImage'." >&2
     exit 1
 fi
 
@@ -248,12 +248,12 @@ fi
 
 echo "[4/5] Collecting build artifacts..."
 cp "${ROOT_DIR}/LICENSE" "${OUTPUT_DIR}/LICENSE.txt"
-cp "${ROOT_DIR}/rt-vis-rs/readme-release.txt" "${OUTPUT_DIR}/README.txt"
+cp "${ROOT_DIR}/ritsu-vis-rs/readme-release.txt" "${OUTPUT_DIR}/README.txt"
 
 echo "[5/5] Creating .tar.gz archive..."
 tar -czf "${ARCHIVE_PATH}" -C "${RELEASE_DIR}" "${PKG_NAME}"
 
 echo ""
-echo "rt-vis packaging completed successfully."
+echo "ritsu-vis packaging completed successfully."
 echo "Directory: ${OUTPUT_DIR}"
 echo "Archive:   ${ARCHIVE_PATH}"
