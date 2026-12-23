@@ -84,18 +84,20 @@ Note: Ritsu targets predictable, soft real-time coordination and reproducible ex
 
 ## Why Ritsu?
 
-Multi-language pipelines (such as C sensor drivers, Python ML inference, and Rust planners) often fall between two extremes: fragile ad-hoc timer loops, or full-featured middleware stacks that bring more complexity than scheduling alone requires.
+Keeping multi-language pipelines in sync—whether in robotics, industrial edge AI and visual inspection, or HIL/SIL test benches—gets tricky fast once independent processes start drifting, racing, or overrunning their budgets. Yet adding predictable timing shouldn't require rewriting your existing processes, IPC, and deployment setups, or adopting a full-stack framework.
 
-Ritsu fills that gap as a lightweight, standalone coordinator:
+Ritsu fits alongside your stack as a lightweight, external coordinator:
 
-- **Minimal Footprint**: Pure standard-library client integration over UDP (modular transport), with no heavy runtime dependencies or invasive build requirements.
-- **Control-Plane Focus**: Manages execution timing, DAG dependencies, and lifecycle states—leaving data transport (such as [Eclipse iceoryx2](demo/iceoryx2-pipeline/README.md), ROS topics, or custom IPC) completely up to you.
+- **Drop-In & Lightweight**: Keep your launchers and build setups as they are—just add a few lines of standard-library client code over UDP (modular transport) with zero external runtime dependencies.
+- **Control-Plane Focus**: Coordinates execution timing, DAG dependencies, and lifecycle states while working seamlessly alongside your data transport (such as [Eclipse iceoryx2](demo/iceoryx2-pipeline/README.md), ROS topics, shared memory, or custom IPC).
 - **Deterministic & Fail-Safe**: Handles overruns and cycle skips predictably, supporting both automatic fail-safe shutdown and safe client-side recovery.
 - **Simulate Before You Deploy**: Visually design and validate schedules in `ritsu-vis`, then verify actual runtime logs against your plan.
 
 ## Quickstart
 
 Experience Ritsu's deterministic scheduling through self-contained reference demos. Each demo isolates its own build artifacts and dependencies, and runs with a single script.
+
+> **Want to try `ritsu-vis` without building?** Download a pre-built package from [GitHub Releases](https://github.com/nao-kawano/ritsu-scheduler/releases) and open the bundled `samples/` logs directly in **Analyze** mode.
 
 ### Available Demos
 
