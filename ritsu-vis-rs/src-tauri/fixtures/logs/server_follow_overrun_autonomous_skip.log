@@ -1,131 +1,131 @@
-2026/12/17 23:55:40.596630 [INFO ] rt_server - # Starting Ritsu server v0.5.0
-2026/12/17 23:55:40.596689 [INFO ] rt_server - - Config file: ./config.toml
-2026/12/17 23:55:40.596699 [INFO ] rt_server - - Transport: udp (127.0.0.1:7903)
-2026/12/17 23:55:40.596714 [INFO ] rt_server - - Log level: debug
-2026/12/17 23:55:40.596723 [INFO ] rt_server - - Log file: disabled
-2026/12/17 23:55:40.596730 [INFO ] rt_server - ----------------------------------------
-2026/12/17 23:55:40.596739 [INFO ] rt_server - <CONFIG> [server_config]
-2026/12/17 23:55:40.596748 [INFO ] rt_server - <CONFIG> cycle_time_ms = 50
-2026/12/17 23:55:40.596755 [INFO ] rt_server - <CONFIG> stats_interval_cycle = 200
-2026/12/17 23:55:40.596763 [INFO ] rt_server - <CONFIG> 
-2026/12/17 23:55:40.596771 [INFO ] rt_server - <CONFIG> [server_config.transport]
-2026/12/17 23:55:40.596781 [INFO ] rt_server - <CONFIG> type = "udp"
-2026/12/17 23:55:40.596789 [INFO ] rt_server - <CONFIG> addr = "127.0.0.1"
-2026/12/17 23:55:40.596798 [INFO ] rt_server - <CONFIG> port = 7903
-2026/12/17 23:55:40.596806 [INFO ] rt_server - <CONFIG> 
-2026/12/17 23:55:40.596814 [INFO ] rt_server - <CONFIG> [[client_configs]]
-2026/12/17 23:55:40.596823 [INFO ] rt_server - <CONFIG> client_id = 10
-2026/12/17 23:55:40.596831 [INFO ] rt_server - <CONFIG> start_cycle = 0
-2026/12/17 23:55:40.596840 [INFO ] rt_server - <CONFIG> interval = 2
-2026/12/17 23:55:40.596848 [INFO ] rt_server - <CONFIG> offset = 0
-2026/12/17 23:55:40.596857 [INFO ] rt_server - <CONFIG> depends = []
-2026/12/17 23:55:40.596865 [INFO ] rt_server - <CONFIG> expected_duration_ms = 15
-2026/12/17 23:55:40.596873 [INFO ] rt_server - <CONFIG> 
-2026/12/17 23:55:40.596882 [INFO ] rt_server - <CONFIG> [[client_configs]]
-2026/12/17 23:55:40.596889 [INFO ] rt_server - <CONFIG> client_id = 11
-2026/12/17 23:55:40.596898 [INFO ] rt_server - <CONFIG> start_cycle = 0
-2026/12/17 23:55:40.596906 [INFO ] rt_server - <CONFIG> interval = 2
-2026/12/17 23:55:40.596915 [INFO ] rt_server - <CONFIG> offset = 0
-2026/12/17 23:55:40.596923 [INFO ] rt_server - <CONFIG> depends = [10]
-2026/12/17 23:55:40.596932 [INFO ] rt_server - <CONFIG> expected_duration_ms = 20
-2026/12/17 23:55:40.596940 [INFO ] rt_server - <CONFIG> 
-2026/12/17 23:55:40.596948 [INFO ] rt_server - <CONFIG> [[client_configs]]
-2026/12/17 23:55:40.596957 [INFO ] rt_server - <CONFIG> client_id = 20
-2026/12/17 23:55:40.596965 [INFO ] rt_server - <CONFIG> start_cycle = 0
-2026/12/17 23:55:40.596974 [INFO ] rt_server - <CONFIG> interval = 2
-2026/12/17 23:55:40.596982 [INFO ] rt_server - <CONFIG> offset = 1
-2026/12/17 23:55:40.596991 [INFO ] rt_server - <CONFIG> depends = []
-2026/12/17 23:55:40.596998 [INFO ] rt_server - <CONFIG> expected_duration_ms = 40
-2026/12/17 23:55:40.597092 [INFO ] rt_server - Waiting for clients: CID [010, 011, 020]...
-2026/12/17 23:55:40.597109 [INFO ] clients - starting
-2026/12/17 23:55:40.597465 [DEBUG] clients - receive thread started
-2026/12/17 23:55:40.597736 [INFO ] udp - on_start addr=127.0.0.1:7903
-2026/12/17 23:55:40.597879 [INFO ] cycle - starting
-2026/12/17 23:55:40.598088 [DEBUG] cycle - cycle thread started
-2026/12/17 23:55:40.598216 [INFO ] interval - on_start cycle=50ms
-2026/12/17 23:55:41.134645 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:010 MID:1 JOIN
-2026/12/17 23:55:41.134724 [INFO ] context - <STAT> CYC:-00000000001 CID:010 [Conn] None -> Sync
-2026/12/17 23:55:41.135157 [INFO ] context - <STAT> CYC:-00000000001 CID:010 [Conn] Sync -> Active
-2026/12/17 23:55:41.135221 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:010 MID:2 Idle -> Ready
-2026/12/17 23:55:41.135907 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:011 MID:1 JOIN
-2026/12/17 23:55:41.135951 [INFO ] context - <STAT> CYC:-00000000001 CID:011 [Conn] None -> Sync
-2026/12/17 23:55:41.136272 [INFO ] context - <STAT> CYC:-00000000001 CID:011 [Conn] Sync -> Active
-2026/12/17 23:55:41.136310 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:011 MID:2 Idle -> Ready
-2026/12/17 23:55:41.137167 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:020 MID:1 JOIN
-2026/12/17 23:55:41.137214 [INFO ] context - <STAT> CYC:-00000000001 CID:020 [Conn] None -> Sync
-2026/12/17 23:55:41.137488 [INFO ] context - <STAT> CYC:-00000000001 CID:020 [Conn] Sync -> Active
-2026/12/17 23:55:41.137518 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:020 MID:2 Idle -> Ready
-2026/12/17 23:55:41.137533 [DEBUG] process_starting - all client is ready, go to running
-2026/12/17 23:55:41.137541 [INFO ] context - <STAT> CYC:-00000000001 [Manager] Starting -> Running
-2026/12/17 23:55:41.150003 [DEBUG] process_running - <STAT> CYC:000000000000 START
-2026/12/17 23:55:41.150077 [DEBUG] process_running - <STAT> CYC:000000000000 CID:010 MID:2 Ready -> Running (Cycle)
-2026/12/17 23:55:41.160851 [DEBUG] process_running - <STAT> CYC:000000000000 CID:010 MID:3 Running -> Idle
-2026/12/17 23:55:41.160940 [DEBUG] process_running - <STAT> CYC:000000000000 CID:011 MID:2 Ready -> Running (Dependency)
-2026/12/17 23:55:41.161357 [DEBUG] process_running - <STAT> CYC:000000000000 CID:010 MID:4 Idle -> Ready
-2026/12/17 23:55:41.200232 [DEBUG] process_running - <STAT> CYC:000000000001 START
-2026/12/17 23:55:41.200377 [DEBUG] process_running - <STAT> CYC:000000000001 CID:020 MID:2 Ready -> Running (Cycle)
-2026/12/17 23:55:41.211144 [DEBUG] process_running - <STAT> CYC:000000000001 CID:020 MID:3 Running -> Idle
-2026/12/17 23:55:41.211611 [DEBUG] process_running - <STAT> CYC:000000000001 CID:020 MID:4 Idle -> Ready
-2026/12/17 23:55:41.250386 [DEBUG] process_running - <STAT> CYC:000000000002 START
-2026/12/17 23:55:41.250570 [WARN ] process_running - <STAT> CYC:000000000002 CID:011 MID:2 Running -> Overrun
-2026/12/17 23:55:41.250605 [WARN ] process_running - <STAT> CYC:000000000002 CID:010 MID:4 Ready -> Skip
-2026/12/17 23:55:41.251224 [DEBUG] process_running - <STAT> CYC:000000000002 CID:010 MID:5 Skip -> Ready
-2026/12/17 23:55:41.271808 [WARN ] process_running - <STAT> CYC:000000000002 CID:011 MID:3 Overrun -> Late (Late)
-2026/12/17 23:55:41.272257 [DEBUG] process_running - <STAT> CYC:000000000002 CID:011 MID:4 Late -> Idle (Late)
-2026/12/17 23:55:41.272798 [DEBUG] process_running - <STAT> CYC:000000000002 CID:011 MID:5 Idle -> Ready
-2026/12/17 23:55:41.300507 [DEBUG] process_running - <STAT> CYC:000000000003 START
-2026/12/17 23:55:41.300648 [DEBUG] process_running - <STAT> CYC:000000000003 CID:020 MID:4 Ready -> Running (Cycle)
-2026/12/17 23:55:41.311777 [DEBUG] process_running - <STAT> CYC:000000000003 CID:020 MID:5 Running -> Idle
-2026/12/17 23:55:41.312268 [DEBUG] process_running - <STAT> CYC:000000000003 CID:020 MID:6 Idle -> Ready
-2026/12/17 23:55:41.350658 [DEBUG] process_running - <STAT> CYC:000000000004 START
-2026/12/17 23:55:41.350802 [DEBUG] process_running - <STAT> CYC:000000000004 CID:010 MID:5 Ready -> Running (Cycle)
-2026/12/17 23:55:41.361657 [DEBUG] process_running - <STAT> CYC:000000000004 CID:010 MID:6 Running -> Idle
-2026/12/17 23:55:41.361744 [DEBUG] process_running - <STAT> CYC:000000000004 CID:011 MID:5 Ready -> Running (Dependency)
-2026/12/17 23:55:41.362052 [DEBUG] process_running - <STAT> CYC:000000000004 CID:010 MID:7 Idle -> Ready
-2026/12/17 23:55:41.400812 [DEBUG] process_running - <STAT> CYC:000000000005 START
-2026/12/17 23:55:41.400954 [DEBUG] process_running - <STAT> CYC:000000000005 CID:020 MID:6 Ready -> Running (Cycle)
-2026/12/17 23:55:41.411697 [DEBUG] process_running - <STAT> CYC:000000000005 CID:020 MID:7 Running -> Idle
-2026/12/17 23:55:41.412229 [DEBUG] process_running - <STAT> CYC:000000000005 CID:020 MID:8 Idle -> Ready
-2026/12/17 23:55:41.450994 [DEBUG] process_running - <STAT> CYC:000000000006 START
-2026/12/17 23:55:41.451137 [WARN ] process_running - <STAT> CYC:000000000006 CID:011 MID:5 Running -> Overrun
-2026/12/17 23:55:41.451171 [WARN ] process_running - <STAT> CYC:000000000006 CID:010 MID:7 Ready -> Skip
-2026/12/17 23:55:41.451824 [DEBUG] process_running - <STAT> CYC:000000000006 CID:010 MID:8 Skip -> Ready
-2026/12/17 23:55:41.472783 [WARN ] process_running - <STAT> CYC:000000000006 CID:011 MID:6 Overrun -> Late (Late)
-2026/12/17 23:55:41.473223 [DEBUG] process_running - <STAT> CYC:000000000006 CID:011 MID:7 Late -> Idle (Late)
-2026/12/17 23:55:41.473839 [DEBUG] process_running - <STAT> CYC:000000000006 CID:011 MID:8 Idle -> Ready
-2026/12/17 23:55:41.501385 [DEBUG] process_running - <STAT> CYC:000000000007 START
-2026/12/17 23:55:41.501603 [DEBUG] process_running - <STAT> CYC:000000000007 CID:020 MID:8 Ready -> Running (Cycle)
-2026/12/17 23:55:41.512874 [DEBUG] process_running - <STAT> CYC:000000000007 CID:020 MID:9 Running -> Idle
-2026/12/17 23:55:41.513342 [DEBUG] process_running - <STAT> CYC:000000000007 CID:020 MID:0 Idle -> Ready
-2026/12/17 23:55:41.551794 [DEBUG] process_running - <STAT> CYC:000000000008 START
-2026/12/17 23:55:41.551977 [DEBUG] process_running - <STAT> CYC:000000000008 CID:010 MID:8 Ready -> Running (Cycle)
-2026/12/17 23:55:41.562922 [DEBUG] process_running - <STAT> CYC:000000000008 CID:010 MID:9 Running -> Idle
-2026/12/17 23:55:41.563036 [DEBUG] process_running - <STAT> CYC:000000000008 CID:011 MID:8 Ready -> Running (Dependency)
-2026/12/17 23:55:41.563467 [DEBUG] process - <STAT> CYC:000000000008 CID:010 MID:0 EXIT
-2026/12/17 23:55:41.563556 [INFO ] context - <STAT> CYC:000000000008 CID:010 [Conn] Active -> None
-2026/12/17 23:55:41.563595 [DEBUG] process - CYC:000000000008 2 clients connected, go to Exiting
-2026/12/17 23:55:41.563630 [INFO ] context - <STAT> CYC:000000000008 CID:020 [Conn] Active -> Exiting
-2026/12/17 23:55:41.563664 [INFO ] context - <STAT> CYC:000000000008 [Manager] Running -> Exiting
-2026/12/17 23:55:41.564209 [DEBUG] process_exiting - <STAT> CYC:000000000008 CID:020 MID:1 EXIT
-2026/12/17 23:55:41.564296 [INFO ] context - <STAT> CYC:000000000008 CID:020 [Conn] Exiting -> None
-2026/12/17 23:55:41.673767 [DEBUG] process_exiting - <STAT> CYC:000000000008 CID:011 MID:9 DONE (Exiting)
-2026/12/17 23:55:41.674309 [DEBUG] process_exiting - <STAT> CYC:000000000008 CID:011 MID:0 READY (Exiting)
-2026/12/17 23:55:41.674414 [INFO ] context - <STAT> CYC:000000000008 CID:011 [Conn] Active -> Exiting
-2026/12/17 23:55:41.674954 [DEBUG] process_exiting - <STAT> CYC:000000000008 CID:011 MID:1 EXIT
-2026/12/17 23:55:41.675027 [INFO ] context - <STAT> CYC:000000000008 CID:011 [Conn] Exiting -> None
-2026/12/17 23:55:41.675058 [DEBUG] process_exiting - all client is exit, go to exited
-2026/12/17 23:55:41.675082 [INFO ] context - <STAT> CYC:000000000008 [Manager] Exiting -> Exited
-2026/12/17 23:55:41.675114 [INFO ] context - [STATS] Server Elapsed: 1078ms (S:540, R:426, E:111), Cycles: 8
-2026/12/17 23:55:41.675146 [INFO ] context - [STATS] CID:010, Trg: 5 (Ok: 3, Ov: 0, Skip: 2, Late: 0), Time[ms]: Avg 10 (10-10), OvTime[ms]: Avg 0 (0-0)
-2026/12/17 23:55:41.675175 [INFO ] context - [STATS] CID:011, Trg: 2 (Ok: 0, Ov: 2, Skip: 0, Late: 0), Time[ms]: Avg 0 (0-0), OvTime[ms]: Avg 110 (110-111)
-2026/12/17 23:55:41.675206 [INFO ] context - [STATS] CID:020, Trg: 4 (Ok: 4, Ov: 0, Skip: 0, Late: 0), Time[ms]: Avg 10 (10-11), OvTime[ms]: Avg 0 (0-0)
-2026/12/17 23:55:41.675279 [INFO ] cycle - stop requested
-2026/12/17 23:55:41.682220 [INFO ] interval - on_shutdown
-2026/12/17 23:55:41.682342 [DEBUG] cycle - cycle thread stopped
-2026/12/17 23:55:41.682590 [INFO ] cycle - stopped
-2026/12/17 23:55:41.682698 [INFO ] clients - stop requested
-2026/12/17 23:55:41.781527 [INFO ] udp - on_shutdown
-2026/12/17 23:55:41.781693 [DEBUG] clients - receive thread stopped
-2026/12/17 23:55:41.781886 [INFO ] clients - stopped
-2026/12/17 23:55:41.781959 [INFO ] rt_server - ----------------------------------------
-2026/12/17 23:55:41.781984 [INFO ] rt_server - # Ritsu server stopped, bye!
+2026/12/23 22:36:38.569285 [INFO ] ritsu_server - # Starting Ritsu server v0.6.0
+2026/12/23 22:36:38.569366 [INFO ] ritsu_server - - Config file: ./config.toml
+2026/12/23 22:36:38.569376 [INFO ] ritsu_server - - Transport: udp (127.0.0.1:7903)
+2026/12/23 22:36:38.569386 [INFO ] ritsu_server - - Log level: debug
+2026/12/23 22:36:38.569395 [INFO ] ritsu_server - - Log file: disabled
+2026/12/23 22:36:38.569403 [INFO ] ritsu_server - ----------------------------------------
+2026/12/23 22:36:38.569412 [INFO ] ritsu_server - <CONFIG> [server_config]
+2026/12/23 22:36:38.569420 [INFO ] ritsu_server - <CONFIG> cycle_time_ms = 50
+2026/12/23 22:36:38.569428 [INFO ] ritsu_server - <CONFIG> stats_interval_cycle = 200
+2026/12/23 22:36:38.569436 [INFO ] ritsu_server - <CONFIG> 
+2026/12/23 22:36:38.569444 [INFO ] ritsu_server - <CONFIG> [server_config.transport]
+2026/12/23 22:36:38.569453 [INFO ] ritsu_server - <CONFIG> type = "udp"
+2026/12/23 22:36:38.569463 [INFO ] ritsu_server - <CONFIG> addr = "127.0.0.1"
+2026/12/23 22:36:38.569471 [INFO ] ritsu_server - <CONFIG> port = 7903
+2026/12/23 22:36:38.569479 [INFO ] ritsu_server - <CONFIG> 
+2026/12/23 22:36:38.569488 [INFO ] ritsu_server - <CONFIG> [[client_configs]]
+2026/12/23 22:36:38.569496 [INFO ] ritsu_server - <CONFIG> client_id = 10
+2026/12/23 22:36:38.569505 [INFO ] ritsu_server - <CONFIG> start_cycle = 0
+2026/12/23 22:36:38.569514 [INFO ] ritsu_server - <CONFIG> interval = 2
+2026/12/23 22:36:38.569522 [INFO ] ritsu_server - <CONFIG> offset = 0
+2026/12/23 22:36:38.569530 [INFO ] ritsu_server - <CONFIG> depends = []
+2026/12/23 22:36:38.569539 [INFO ] ritsu_server - <CONFIG> expected_duration_ms = 15
+2026/12/23 22:36:38.569548 [INFO ] ritsu_server - <CONFIG> 
+2026/12/23 22:36:38.569556 [INFO ] ritsu_server - <CONFIG> [[client_configs]]
+2026/12/23 22:36:38.569565 [INFO ] ritsu_server - <CONFIG> client_id = 11
+2026/12/23 22:36:38.569573 [INFO ] ritsu_server - <CONFIG> start_cycle = 0
+2026/12/23 22:36:38.569581 [INFO ] ritsu_server - <CONFIG> interval = 2
+2026/12/23 22:36:38.569590 [INFO ] ritsu_server - <CONFIG> offset = 0
+2026/12/23 22:36:38.569598 [INFO ] ritsu_server - <CONFIG> depends = [10]
+2026/12/23 22:36:38.569606 [INFO ] ritsu_server - <CONFIG> expected_duration_ms = 20
+2026/12/23 22:36:38.569615 [INFO ] ritsu_server - <CONFIG> 
+2026/12/23 22:36:38.569623 [INFO ] ritsu_server - <CONFIG> [[client_configs]]
+2026/12/23 22:36:38.569631 [INFO ] ritsu_server - <CONFIG> client_id = 20
+2026/12/23 22:36:38.569641 [INFO ] ritsu_server - <CONFIG> start_cycle = 0
+2026/12/23 22:36:38.569649 [INFO ] ritsu_server - <CONFIG> interval = 2
+2026/12/23 22:36:38.569657 [INFO ] ritsu_server - <CONFIG> offset = 1
+2026/12/23 22:36:38.569666 [INFO ] ritsu_server - <CONFIG> depends = []
+2026/12/23 22:36:38.569674 [INFO ] ritsu_server - <CONFIG> expected_duration_ms = 40
+2026/12/23 22:36:38.569788 [INFO ] ritsu_server - Waiting for clients: CID [010, 011, 020]...
+2026/12/23 22:36:38.569807 [INFO ] clients - starting
+2026/12/23 22:36:38.570021 [DEBUG] clients - receive thread started
+2026/12/23 22:36:38.570162 [INFO ] udp - on_start addr=127.0.0.1:7903
+2026/12/23 22:36:38.570257 [INFO ] cycle - starting
+2026/12/23 22:36:38.570438 [DEBUG] cycle - cycle thread started
+2026/12/23 22:36:38.570552 [INFO ] interval - on_start cycle=50ms
+2026/12/23 22:36:39.107697 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:010 MID:1 JOIN
+2026/12/23 22:36:39.107788 [INFO ] context - <STAT> CYC:-00000000001 CID:010 [Conn] None -> Sync
+2026/12/23 22:36:39.108142 [INFO ] context - <STAT> CYC:-00000000001 CID:010 [Conn] Sync -> Active
+2026/12/23 22:36:39.108213 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:010 MID:2 Idle -> Ready
+2026/12/23 22:36:39.109750 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:011 MID:1 JOIN
+2026/12/23 22:36:39.109816 [INFO ] context - <STAT> CYC:-00000000001 CID:011 [Conn] None -> Sync
+2026/12/23 22:36:39.110202 [INFO ] context - <STAT> CYC:-00000000001 CID:011 [Conn] Sync -> Active
+2026/12/23 22:36:39.110272 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:011 MID:2 Idle -> Ready
+2026/12/23 22:36:39.110643 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:020 MID:1 JOIN
+2026/12/23 22:36:39.110700 [INFO ] context - <STAT> CYC:-00000000001 CID:020 [Conn] None -> Sync
+2026/12/23 22:36:39.110999 [INFO ] context - <STAT> CYC:-00000000001 CID:020 [Conn] Sync -> Active
+2026/12/23 22:36:39.111075 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:020 MID:2 Idle -> Ready
+2026/12/23 22:36:39.111118 [DEBUG] process_starting - all client is ready, go to running
+2026/12/23 22:36:39.111150 [INFO ] context - <STAT> CYC:-00000000001 [Manager] Starting -> Running
+2026/12/23 22:36:39.123847 [DEBUG] process_running - <STAT> CYC:000000000000 START
+2026/12/23 22:36:39.123989 [DEBUG] process_running - <STAT> CYC:000000000000 CID:010 MID:2 Ready -> Running (Cycle)
+2026/12/23 22:36:39.134925 [DEBUG] process_running - <STAT> CYC:000000000000 CID:010 MID:3 Running -> Idle
+2026/12/23 22:36:39.135017 [DEBUG] process_running - <STAT> CYC:000000000000 CID:011 MID:2 Ready -> Running (Dependency)
+2026/12/23 22:36:39.135225 [DEBUG] process_running - <STAT> CYC:000000000000 CID:010 MID:4 Idle -> Ready
+2026/12/23 22:36:39.174253 [DEBUG] process_running - <STAT> CYC:000000000001 START
+2026/12/23 22:36:39.174436 [DEBUG] process_running - <STAT> CYC:000000000001 CID:020 MID:2 Ready -> Running (Cycle)
+2026/12/23 22:36:39.185680 [DEBUG] process_running - <STAT> CYC:000000000001 CID:020 MID:3 Running -> Idle
+2026/12/23 22:36:39.186191 [DEBUG] process_running - <STAT> CYC:000000000001 CID:020 MID:4 Idle -> Ready
+2026/12/23 22:36:39.224635 [DEBUG] process_running - <STAT> CYC:000000000002 START
+2026/12/23 22:36:39.224828 [WARN ] process_running - <STAT> CYC:000000000002 CID:011 MID:2 Running -> Overrun
+2026/12/23 22:36:39.224877 [WARN ] process_running - <STAT> CYC:000000000002 CID:010 MID:4 Ready -> Skip
+2026/12/23 22:36:39.225621 [DEBUG] process_running - <STAT> CYC:000000000002 CID:010 MID:5 Skip -> Ready
+2026/12/23 22:36:39.245896 [WARN ] process_running - <STAT> CYC:000000000002 CID:011 MID:3 Overrun -> Late (Late)
+2026/12/23 22:36:39.246460 [DEBUG] process_running - <STAT> CYC:000000000002 CID:011 MID:4 Late -> Idle (Late)
+2026/12/23 22:36:39.246857 [DEBUG] process_running - <STAT> CYC:000000000002 CID:011 MID:5 Idle -> Ready
+2026/12/23 22:36:39.275107 [DEBUG] process_running - <STAT> CYC:000000000003 START
+2026/12/23 22:36:39.275301 [DEBUG] process_running - <STAT> CYC:000000000003 CID:020 MID:4 Ready -> Running (Cycle)
+2026/12/23 22:36:39.286578 [DEBUG] process_running - <STAT> CYC:000000000003 CID:020 MID:5 Running -> Idle
+2026/12/23 22:36:39.287101 [DEBUG] process_running - <STAT> CYC:000000000003 CID:020 MID:6 Idle -> Ready
+2026/12/23 22:36:39.325425 [DEBUG] process_running - <STAT> CYC:000000000004 START
+2026/12/23 22:36:39.325610 [DEBUG] process_running - <STAT> CYC:000000000004 CID:010 MID:5 Ready -> Running (Cycle)
+2026/12/23 22:36:39.336978 [DEBUG] process_running - <STAT> CYC:000000000004 CID:010 MID:6 Running -> Idle
+2026/12/23 22:36:39.337168 [DEBUG] process_running - <STAT> CYC:000000000004 CID:011 MID:5 Ready -> Running (Dependency)
+2026/12/23 22:36:39.337588 [DEBUG] process_running - <STAT> CYC:000000000004 CID:010 MID:7 Idle -> Ready
+2026/12/23 22:36:39.375531 [DEBUG] process_running - <STAT> CYC:000000000005 START
+2026/12/23 22:36:39.375677 [DEBUG] process_running - <STAT> CYC:000000000005 CID:020 MID:6 Ready -> Running (Cycle)
+2026/12/23 22:36:39.386699 [DEBUG] process_running - <STAT> CYC:000000000005 CID:020 MID:7 Running -> Idle
+2026/12/23 22:36:39.387121 [DEBUG] process_running - <STAT> CYC:000000000005 CID:020 MID:8 Idle -> Ready
+2026/12/23 22:36:39.425625 [DEBUG] process_running - <STAT> CYC:000000000006 START
+2026/12/23 22:36:39.425732 [WARN ] process_running - <STAT> CYC:000000000006 CID:011 MID:5 Running -> Overrun
+2026/12/23 22:36:39.425781 [WARN ] process_running - <STAT> CYC:000000000006 CID:010 MID:7 Ready -> Skip
+2026/12/23 22:36:39.426568 [DEBUG] process_running - <STAT> CYC:000000000006 CID:010 MID:8 Skip -> Ready
+2026/12/23 22:36:39.448057 [WARN ] process_running - <STAT> CYC:000000000006 CID:011 MID:6 Overrun -> Late (Late)
+2026/12/23 22:36:39.448513 [DEBUG] process_running - <STAT> CYC:000000000006 CID:011 MID:7 Late -> Idle (Late)
+2026/12/23 22:36:39.449004 [DEBUG] process_running - <STAT> CYC:000000000006 CID:011 MID:8 Idle -> Ready
+2026/12/23 22:36:39.475769 [DEBUG] process_running - <STAT> CYC:000000000007 START
+2026/12/23 22:36:39.475913 [DEBUG] process_running - <STAT> CYC:000000000007 CID:020 MID:8 Ready -> Running (Cycle)
+2026/12/23 22:36:39.486940 [DEBUG] process_running - <STAT> CYC:000000000007 CID:020 MID:9 Running -> Idle
+2026/12/23 22:36:39.487374 [DEBUG] process_running - <STAT> CYC:000000000007 CID:020 MID:0 Idle -> Ready
+2026/12/23 22:36:39.525881 [DEBUG] process_running - <STAT> CYC:000000000008 START
+2026/12/23 22:36:39.526001 [DEBUG] process_running - <STAT> CYC:000000000008 CID:010 MID:8 Ready -> Running (Cycle)
+2026/12/23 22:36:39.536885 [DEBUG] process_running - <STAT> CYC:000000000008 CID:010 MID:9 Running -> Idle
+2026/12/23 22:36:39.536964 [DEBUG] process_running - <STAT> CYC:000000000008 CID:011 MID:8 Ready -> Running (Dependency)
+2026/12/23 22:36:39.537441 [DEBUG] process - <STAT> CYC:000000000008 CID:010 MID:0 EXIT
+2026/12/23 22:36:39.537523 [INFO ] context - <STAT> CYC:000000000008 CID:010 [Conn] Active -> None
+2026/12/23 22:36:39.537575 [DEBUG] process - CYC:000000000008 2 clients connected, go to Exiting
+2026/12/23 22:36:39.537630 [INFO ] context - <STAT> CYC:000000000008 CID:020 [Conn] Active -> Exiting
+2026/12/23 22:36:39.537679 [INFO ] context - <STAT> CYC:000000000008 [Manager] Running -> Exiting
+2026/12/23 22:36:39.538279 [DEBUG] process_exiting - <STAT> CYC:000000000008 CID:020 MID:1 EXIT
+2026/12/23 22:36:39.538359 [INFO ] context - <STAT> CYC:000000000008 CID:020 [Conn] Exiting -> None
+2026/12/23 22:36:39.647822 [DEBUG] process_exiting - <STAT> CYC:000000000008 CID:011 MID:9 DONE (Exiting)
+2026/12/23 22:36:39.648320 [DEBUG] process_exiting - <STAT> CYC:000000000008 CID:011 MID:0 READY (Exiting)
+2026/12/23 22:36:39.648393 [INFO ] context - <STAT> CYC:000000000008 CID:011 [Conn] Active -> Exiting
+2026/12/23 22:36:39.648893 [DEBUG] process_exiting - <STAT> CYC:000000000008 CID:011 MID:1 EXIT
+2026/12/23 22:36:39.648967 [INFO ] context - <STAT> CYC:000000000008 CID:011 [Conn] Exiting -> None
+2026/12/23 22:36:39.649011 [DEBUG] process_exiting - all client is exit, go to exited
+2026/12/23 22:36:39.649067 [INFO ] context - <STAT> CYC:000000000008 [Manager] Exiting -> Exited
+2026/12/23 22:36:39.649124 [INFO ] context - [STATS] Server Elapsed: 1079ms (S:541, R:426, E:111), Cycles: 8
+2026/12/23 22:36:39.649170 [INFO ] context - [STATS] CID:010, Trg: 5 (Ok: 3, Ov: 0, Skip: 2, Late: 0), Time[ms]: Avg 10 (10-11), OvTime[ms]: Avg 0 (0-0)
+2026/12/23 22:36:39.649218 [INFO ] context - [STATS] CID:011, Trg: 2 (Ok: 0, Ov: 2, Skip: 0, Late: 0), Time[ms]: Avg 0 (0-0), OvTime[ms]: Avg 110 (110-111)
+2026/12/23 22:36:39.649265 [INFO ] context - [STATS] CID:020, Trg: 4 (Ok: 4, Ov: 0, Skip: 0, Late: 0), Time[ms]: Avg 11 (11-11), OvTime[ms]: Avg 0 (0-0)
+2026/12/23 22:36:39.649367 [INFO ] cycle - stop requested
+2026/12/23 22:36:39.656397 [INFO ] interval - on_shutdown
+2026/12/23 22:36:39.656530 [DEBUG] cycle - cycle thread stopped
+2026/12/23 22:36:39.656708 [INFO ] cycle - stopped
+2026/12/23 22:36:39.656785 [INFO ] clients - stop requested
+2026/12/23 22:36:39.751139 [INFO ] udp - on_shutdown
+2026/12/23 22:36:39.751293 [DEBUG] clients - receive thread stopped
+2026/12/23 22:36:39.751440 [INFO ] clients - stopped
+2026/12/23 22:36:39.751500 [INFO ] ritsu_server - ----------------------------------------
+2026/12/23 22:36:39.751524 [INFO ] ritsu_server - # Ritsu server stopped, bye!

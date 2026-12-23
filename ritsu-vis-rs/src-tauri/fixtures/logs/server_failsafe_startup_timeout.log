@@ -1,74 +1,74 @@
-2026/12/17 23:55:42.947962 [INFO ] rt_server - # Starting Ritsu server v0.5.0
-2026/12/17 23:55:42.948024 [INFO ] rt_server - - Config file: ./config.toml
-2026/12/17 23:55:42.948035 [INFO ] rt_server - - Transport: udp (127.0.0.1:7905)
-2026/12/17 23:55:42.948045 [INFO ] rt_server - - Log level: debug
-2026/12/17 23:55:42.948054 [INFO ] rt_server - - Log file: disabled
-2026/12/17 23:55:42.948062 [INFO ] rt_server - ----------------------------------------
-2026/12/17 23:55:42.948072 [INFO ] rt_server - <CONFIG> [server_config]
-2026/12/17 23:55:42.948080 [INFO ] rt_server - <CONFIG> cycle_time_ms = 50
-2026/12/17 23:55:42.948089 [INFO ] rt_server - <CONFIG> startup_timeout_ms = 1500
-2026/12/17 23:55:42.948097 [INFO ] rt_server - <CONFIG> shutdown_timeout_ms = 2000
-2026/12/17 23:55:42.948105 [INFO ] rt_server - <CONFIG> stats_interval_cycle = 200
-2026/12/17 23:55:42.948113 [INFO ] rt_server - <CONFIG> 
-2026/12/17 23:55:42.948121 [INFO ] rt_server - <CONFIG> [server_config.transport]
-2026/12/17 23:55:42.948131 [INFO ] rt_server - <CONFIG> type = "udp"
-2026/12/17 23:55:42.948139 [INFO ] rt_server - <CONFIG> addr = "127.0.0.1"
-2026/12/17 23:55:42.948148 [INFO ] rt_server - <CONFIG> port = 7905
-2026/12/17 23:55:42.948156 [INFO ] rt_server - <CONFIG> 
-2026/12/17 23:55:42.948165 [INFO ] rt_server - <CONFIG> [[client_configs]]
-2026/12/17 23:55:42.948174 [INFO ] rt_server - <CONFIG> client_id = 10
-2026/12/17 23:55:42.948182 [INFO ] rt_server - <CONFIG> start_cycle = 0
-2026/12/17 23:55:42.948192 [INFO ] rt_server - <CONFIG> interval = 2
-2026/12/17 23:55:42.948200 [INFO ] rt_server - <CONFIG> offset = 0
-2026/12/17 23:55:42.948210 [INFO ] rt_server - <CONFIG> depends = []
-2026/12/17 23:55:42.948218 [INFO ] rt_server - <CONFIG> expected_duration_ms = 15
-2026/12/17 23:55:42.948226 [INFO ] rt_server - <CONFIG> 
-2026/12/17 23:55:42.948236 [INFO ] rt_server - <CONFIG> [[client_configs]]
-2026/12/17 23:55:42.948244 [INFO ] rt_server - <CONFIG> client_id = 11
-2026/12/17 23:55:42.948252 [INFO ] rt_server - <CONFIG> start_cycle = 0
-2026/12/17 23:55:42.948262 [INFO ] rt_server - <CONFIG> interval = 2
-2026/12/17 23:55:42.948270 [INFO ] rt_server - <CONFIG> offset = 0
-2026/12/17 23:55:42.948278 [INFO ] rt_server - <CONFIG> depends = [10]
-2026/12/17 23:55:42.948288 [INFO ] rt_server - <CONFIG> expected_duration_ms = 20
-2026/12/17 23:55:42.948296 [INFO ] rt_server - <CONFIG> 
-2026/12/17 23:55:42.948304 [INFO ] rt_server - <CONFIG> [[client_configs]]
-2026/12/17 23:55:42.948313 [INFO ] rt_server - <CONFIG> client_id = 20
-2026/12/17 23:55:42.948322 [INFO ] rt_server - <CONFIG> start_cycle = 0
-2026/12/17 23:55:42.948330 [INFO ] rt_server - <CONFIG> interval = 2
-2026/12/17 23:55:42.948339 [INFO ] rt_server - <CONFIG> offset = 1
-2026/12/17 23:55:42.948347 [INFO ] rt_server - <CONFIG> depends = []
-2026/12/17 23:55:42.948355 [INFO ] rt_server - <CONFIG> expected_duration_ms = 40
-2026/12/17 23:55:42.948459 [INFO ] rt_server - Waiting for clients: CID [010, 011, 020]...
-2026/12/17 23:55:42.948486 [INFO ] clients - starting
-2026/12/17 23:55:42.948707 [DEBUG] clients - receive thread started
-2026/12/17 23:55:42.948835 [INFO ] udp - on_start addr=127.0.0.1:7905
-2026/12/17 23:55:42.948934 [INFO ] cycle - starting
-2026/12/17 23:55:42.949109 [DEBUG] cycle - cycle thread started
-2026/12/17 23:55:42.949224 [INFO ] interval - on_start cycle=50ms
-2026/12/17 23:55:43.482291 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:010 MID:1 JOIN
-2026/12/17 23:55:43.482382 [INFO ] context - <STAT> CYC:-00000000001 CID:010 [Conn] None -> Sync
-2026/12/17 23:55:43.482657 [INFO ] context - <STAT> CYC:-00000000001 CID:010 [Conn] Sync -> Active
-2026/12/17 23:55:43.482699 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:010 MID:2 Idle -> Ready
-2026/12/17 23:55:44.457379 [WARN ] process_starting - Startup timeout exceeded (1508ms >= 1500ms), unready clients: [CID:011(None), CID:020(None)]
-2026/12/17 23:55:44.457583 [WARN ] process_starting - <STAT> CYC:-00000000001 ABORT (Reason: StartupTimeout)
-2026/12/17 23:55:44.457622 [DEBUG] process - CYC:-00000000001 1 clients connected, go to Exiting
-2026/12/17 23:55:44.457699 [INFO ] context - <STAT> CYC:-00000000001 CID:010 [Conn] Active -> Exiting
-2026/12/17 23:55:44.457732 [INFO ] context - <STAT> CYC:-00000000001 [Manager] Starting -> Exiting
-2026/12/17 23:55:44.458470 [DEBUG] process_exiting - <STAT> CYC:-00000000001 CID:010 MID:3 EXIT
-2026/12/17 23:55:44.458548 [INFO ] context - <STAT> CYC:-00000000001 CID:010 [Conn] Exiting -> None
-2026/12/17 23:55:44.458581 [DEBUG] process_exiting - all client is exit, go to exited
-2026/12/17 23:55:44.458606 [INFO ] context - <STAT> CYC:-00000000001 [Manager] Exiting -> Exited
-2026/12/17 23:55:44.458643 [INFO ] context - [STATS] Server Elapsed: 1510ms (S:1509, R:0, E:0), Cycles: 0
-2026/12/17 23:55:44.458677 [INFO ] context - [STATS] CID:010, Trg: 0 (Ok: 0, Ov: 0, Skip: 0, Late: 0), Time[ms]: Avg 0 (0-0), OvTime[ms]: Avg 0 (0-0)
-2026/12/17 23:55:44.458722 [INFO ] context - [STATS] CID:011, Trg: 0 (Ok: 0, Ov: 0, Skip: 0, Late: 0), Time[ms]: Avg 0 (0-0), OvTime[ms]: Avg 0 (0-0)
-2026/12/17 23:55:44.458751 [INFO ] context - [STATS] CID:020, Trg: 0 (Ok: 0, Ov: 0, Skip: 0, Late: 0), Time[ms]: Avg 0 (0-0), OvTime[ms]: Avg 0 (0-0)
-2026/12/17 23:55:44.458807 [INFO ] cycle - stop requested
-2026/12/17 23:55:44.467576 [INFO ] interval - on_shutdown
-2026/12/17 23:55:44.467686 [DEBUG] cycle - cycle thread stopped
-2026/12/17 23:55:44.467838 [INFO ] cycle - stopped
-2026/12/17 23:55:44.467911 [INFO ] clients - stop requested
-2026/12/17 23:55:44.565572 [INFO ] udp - on_shutdown
-2026/12/17 23:55:44.565787 [DEBUG] clients - receive thread stopped
-2026/12/17 23:55:44.565958 [INFO ] clients - stopped
-2026/12/17 23:55:44.566044 [INFO ] rt_server - ----------------------------------------
-2026/12/17 23:55:44.566071 [INFO ] rt_server - # Ritsu server stopped, bye!
+2026/12/23 22:36:40.918302 [INFO ] ritsu_server - # Starting Ritsu server v0.6.0
+2026/12/23 22:36:40.918363 [INFO ] ritsu_server - - Config file: ./config.toml
+2026/12/23 22:36:40.918374 [INFO ] ritsu_server - - Transport: udp (127.0.0.1:7905)
+2026/12/23 22:36:40.918384 [INFO ] ritsu_server - - Log level: debug
+2026/12/23 22:36:40.918392 [INFO ] ritsu_server - - Log file: disabled
+2026/12/23 22:36:40.918400 [INFO ] ritsu_server - ----------------------------------------
+2026/12/23 22:36:40.918410 [INFO ] ritsu_server - <CONFIG> [server_config]
+2026/12/23 22:36:40.918418 [INFO ] ritsu_server - <CONFIG> cycle_time_ms = 50
+2026/12/23 22:36:40.918426 [INFO ] ritsu_server - <CONFIG> startup_timeout_ms = 1500
+2026/12/23 22:36:40.918434 [INFO ] ritsu_server - <CONFIG> shutdown_timeout_ms = 2000
+2026/12/23 22:36:40.918444 [INFO ] ritsu_server - <CONFIG> stats_interval_cycle = 200
+2026/12/23 22:36:40.918452 [INFO ] ritsu_server - <CONFIG> 
+2026/12/23 22:36:40.918460 [INFO ] ritsu_server - <CONFIG> [server_config.transport]
+2026/12/23 22:36:40.918470 [INFO ] ritsu_server - <CONFIG> type = "udp"
+2026/12/23 22:36:40.918478 [INFO ] ritsu_server - <CONFIG> addr = "127.0.0.1"
+2026/12/23 22:36:40.918487 [INFO ] ritsu_server - <CONFIG> port = 7905
+2026/12/23 22:36:40.918496 [INFO ] ritsu_server - <CONFIG> 
+2026/12/23 22:36:40.918504 [INFO ] ritsu_server - <CONFIG> [[client_configs]]
+2026/12/23 22:36:40.918513 [INFO ] ritsu_server - <CONFIG> client_id = 10
+2026/12/23 22:36:40.918521 [INFO ] ritsu_server - <CONFIG> start_cycle = 0
+2026/12/23 22:36:40.918530 [INFO ] ritsu_server - <CONFIG> interval = 2
+2026/12/23 22:36:40.918538 [INFO ] ritsu_server - <CONFIG> offset = 0
+2026/12/23 22:36:40.918546 [INFO ] ritsu_server - <CONFIG> depends = []
+2026/12/23 22:36:40.918556 [INFO ] ritsu_server - <CONFIG> expected_duration_ms = 15
+2026/12/23 22:36:40.918564 [INFO ] ritsu_server - <CONFIG> 
+2026/12/23 22:36:40.918573 [INFO ] ritsu_server - <CONFIG> [[client_configs]]
+2026/12/23 22:36:40.918581 [INFO ] ritsu_server - <CONFIG> client_id = 11
+2026/12/23 22:36:40.918591 [INFO ] ritsu_server - <CONFIG> start_cycle = 0
+2026/12/23 22:36:40.918599 [INFO ] ritsu_server - <CONFIG> interval = 2
+2026/12/23 22:36:40.918607 [INFO ] ritsu_server - <CONFIG> offset = 0
+2026/12/23 22:36:40.918616 [INFO ] ritsu_server - <CONFIG> depends = [10]
+2026/12/23 22:36:40.918624 [INFO ] ritsu_server - <CONFIG> expected_duration_ms = 20
+2026/12/23 22:36:40.918633 [INFO ] ritsu_server - <CONFIG> 
+2026/12/23 22:36:40.918642 [INFO ] ritsu_server - <CONFIG> [[client_configs]]
+2026/12/23 22:36:40.918649 [INFO ] ritsu_server - <CONFIG> client_id = 20
+2026/12/23 22:36:40.918659 [INFO ] ritsu_server - <CONFIG> start_cycle = 0
+2026/12/23 22:36:40.918667 [INFO ] ritsu_server - <CONFIG> interval = 2
+2026/12/23 22:36:40.918676 [INFO ] ritsu_server - <CONFIG> offset = 1
+2026/12/23 22:36:40.918684 [INFO ] ritsu_server - <CONFIG> depends = []
+2026/12/23 22:36:40.918693 [INFO ] ritsu_server - <CONFIG> expected_duration_ms = 40
+2026/12/23 22:36:40.918866 [INFO ] ritsu_server - Waiting for clients: CID [010, 011, 020]...
+2026/12/23 22:36:40.918886 [INFO ] clients - starting
+2026/12/23 22:36:40.919113 [DEBUG] clients - receive thread started
+2026/12/23 22:36:40.919230 [INFO ] udp - on_start addr=127.0.0.1:7905
+2026/12/23 22:36:40.919321 [INFO ] cycle - starting
+2026/12/23 22:36:40.919496 [DEBUG] cycle - cycle thread started
+2026/12/23 22:36:40.919609 [INFO ] interval - on_start cycle=50ms
+2026/12/23 22:36:41.456080 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:010 MID:1 JOIN
+2026/12/23 22:36:41.456149 [INFO ] context - <STAT> CYC:-00000000001 CID:010 [Conn] None -> Sync
+2026/12/23 22:36:41.456452 [INFO ] context - <STAT> CYC:-00000000001 CID:010 [Conn] Sync -> Active
+2026/12/23 22:36:41.456487 [DEBUG] process_starting - <STAT> CYC:-00000000001 CID:010 MID:2 Idle -> Ready
+2026/12/23 22:36:42.425876 [WARN ] process_starting - Startup timeout exceeded (1506ms >= 1500ms), unready clients: [CID:011(None), CID:020(None)]
+2026/12/23 22:36:42.426079 [WARN ] process_starting - <STAT> CYC:-00000000001 ABORT (Reason: StartupTimeout)
+2026/12/23 22:36:42.426165 [DEBUG] process - CYC:-00000000001 1 clients connected, go to Exiting
+2026/12/23 22:36:42.426225 [INFO ] context - <STAT> CYC:-00000000001 CID:010 [Conn] Active -> Exiting
+2026/12/23 22:36:42.426277 [INFO ] context - <STAT> CYC:-00000000001 [Manager] Starting -> Exiting
+2026/12/23 22:36:42.427089 [DEBUG] process_exiting - <STAT> CYC:-00000000001 CID:010 MID:3 EXIT
+2026/12/23 22:36:42.427171 [INFO ] context - <STAT> CYC:-00000000001 CID:010 [Conn] Exiting -> None
+2026/12/23 22:36:42.427216 [DEBUG] process_exiting - all client is exit, go to exited
+2026/12/23 22:36:42.427250 [INFO ] context - <STAT> CYC:-00000000001 [Manager] Exiting -> Exited
+2026/12/23 22:36:42.427301 [INFO ] context - [STATS] Server Elapsed: 1508ms (S:1507, R:0, E:0), Cycles: 0
+2026/12/23 22:36:42.427348 [INFO ] context - [STATS] CID:010, Trg: 0 (Ok: 0, Ov: 0, Skip: 0, Late: 0), Time[ms]: Avg 0 (0-0), OvTime[ms]: Avg 0 (0-0)
+2026/12/23 22:36:42.427395 [INFO ] context - [STATS] CID:011, Trg: 0 (Ok: 0, Ov: 0, Skip: 0, Late: 0), Time[ms]: Avg 0 (0-0), OvTime[ms]: Avg 0 (0-0)
+2026/12/23 22:36:42.427443 [INFO ] context - [STATS] CID:020, Trg: 0 (Ok: 0, Ov: 0, Skip: 0, Late: 0), Time[ms]: Avg 0 (0-0), OvTime[ms]: Avg 0 (0-0)
+2026/12/23 22:36:42.427545 [INFO ] cycle - stop requested
+2026/12/23 22:36:42.435866 [INFO ] interval - on_shutdown
+2026/12/23 22:36:42.435982 [DEBUG] cycle - cycle thread stopped
+2026/12/23 22:36:42.436133 [INFO ] cycle - stopped
+2026/12/23 22:36:42.436192 [INFO ] clients - stop requested
+2026/12/23 22:36:42.527399 [INFO ] udp - on_shutdown
+2026/12/23 22:36:42.527617 [DEBUG] clients - receive thread stopped
+2026/12/23 22:36:42.527814 [INFO ] clients - stopped
+2026/12/23 22:36:42.527900 [INFO ] ritsu_server - ----------------------------------------
+2026/12/23 22:36:42.527935 [INFO ] ritsu_server - # Ritsu server stopped, bye!

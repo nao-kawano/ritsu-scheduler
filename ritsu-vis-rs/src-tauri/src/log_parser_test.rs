@@ -398,15 +398,15 @@ fn test_parse_real_log_normal() {
     assert_eq!(cycles[0].start_jitter_us, 0);
 
     assert_eq!(cycles[1].cycle, 1);
-    assert_eq!(cycles[1].start_us, 50_300);
-    assert_eq!(cycles[1].start_jitter_us, 300);
+    assert_eq!(cycles[1].start_us, 50_220);
+    assert_eq!(cycles[1].start_jitter_us, 220);
 
     // Verify task executions by client ID
     // CID 10 (cycle: 2, offset: 0) runs in even cycles (0, 2, 4, 6, 8)
     let execs_cid10 = store.executions_by_cid.get(&10).expect("CID 10 not found");
     assert_eq!(execs_cid10.len(), 5);
-    assert_eq!(execs_cid10[0].start_us, 84);
-    assert_eq!(execs_cid10[0].duration_us, 10_813);
+    assert_eq!(execs_cid10[0].start_us, 58);
+    assert_eq!(execs_cid10[0].duration_us, 10_678);
     for exec in execs_cid10 {
         assert_eq!(exec.status, ExecutionStatus::Normal);
         assert!(exec.duration_us >= 10_000);
@@ -416,8 +416,8 @@ fn test_parse_real_log_normal() {
     // CID 11 (cycle: 2, offset: 0, depends: [10]) runs after CID 10 in even cycles
     let execs_cid11 = store.executions_by_cid.get(&11).expect("CID 11 not found");
     assert_eq!(execs_cid11.len(), 5);
-    assert_eq!(execs_cid11[0].start_us, 11_015);
-    assert_eq!(execs_cid11[0].duration_us, 10_610);
+    assert_eq!(execs_cid11[0].start_us, 10_805);
+    assert_eq!(execs_cid11[0].duration_us, 10_843);
     for exec in execs_cid11 {
         assert_eq!(exec.status, ExecutionStatus::Normal);
         assert!(exec.duration_us >= 10_000);
@@ -448,11 +448,11 @@ fn test_parse_real_log_normal() {
     // Verify concurrency metrics preserve sub-millisecond transitions
     assert!(!store.metrics.is_empty());
     assert!(store.summary.stats.concurrency.peak_concurrency >= 1);
-    assert_eq!(store.metrics[0].time_us, 84);
+    assert_eq!(store.metrics[0].time_us, 58);
     assert_eq!(store.metrics[0].running_count, 1);
-    assert_eq!(store.metrics[1].time_us, 10_897);
+    assert_eq!(store.metrics[1].time_us, 10_736);
     assert_eq!(store.metrics[1].running_count, 0);
-    assert_eq!(store.metrics[2].time_us, 11_015);
+    assert_eq!(store.metrics[2].time_us, 10_805);
     assert_eq!(store.metrics[2].running_count, 1);
     assert_eq!(store.metrics.last().unwrap().running_count, 0);
 }
@@ -585,7 +585,7 @@ fn test_parse_real_log_failsafe_consecutive_faults() {
         vec![AbortEvent {
             log_line_no: 109,
             cycle: 10,
-            time_us: Some(503_783),
+            time_us: Some(502_561),
             reason: AbortReason::FailSafe,
             cid: Some(10),
         }]
@@ -616,7 +616,7 @@ fn test_parse_real_log_failsafe_shutdown_timeout() {
         2
     );
     assert_eq!(store.summary.total_cycles, 5); // CYC: 0 to 4
-    assert_eq!(store.summary.total_duration_us, 705_088);
+    assert_eq!(store.summary.total_duration_us, 702_910);
 
     assert_eq!(
         store.summary.abort_events,
@@ -624,14 +624,14 @@ fn test_parse_real_log_failsafe_shutdown_timeout() {
             AbortEvent {
                 log_line_no: 82,
                 cycle: 4,
-                time_us: Some(201_841),
+                time_us: Some(201_387),
                 reason: AbortReason::FailSafe,
                 cid: Some(10),
             },
             AbortEvent {
                 log_line_no: 93,
                 cycle: 4,
-                time_us: Some(705_088),
+                time_us: Some(702_910),
                 reason: AbortReason::ShutdownTimeout,
                 cid: None,
             },
