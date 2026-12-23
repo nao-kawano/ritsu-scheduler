@@ -249,6 +249,9 @@ fi
 echo "[4/5] Collecting build artifacts..."
 cp "${ROOT_DIR}/LICENSE" "${OUTPUT_DIR}/LICENSE.txt"
 cp "${ROOT_DIR}/ritsu-vis-rs/readme-release.txt" "${OUTPUT_DIR}/README.txt"
+mkdir -p "${OUTPUT_DIR}/samples"
+cp "${ROOT_DIR}/ritsu-vis-rs/src-tauri/fixtures/logs/server_normal.log" "${OUTPUT_DIR}/samples/"
+cp "${ROOT_DIR}/ritsu-vis-rs/src-tauri/fixtures/logs/server_failsafe_consecutive_faults.log" "${OUTPUT_DIR}/samples/"
 
 echo "[5/5] Creating .tar.gz archive..."
 tar -czf "${ARCHIVE_PATH}" -C "${RELEASE_DIR}" "${PKG_NAME}"

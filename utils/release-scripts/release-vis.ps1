@@ -51,6 +51,11 @@ Write-Host "[3/3] Collecting build artifacts..." -ForegroundColor Yellow
 Copy-Item (Join-Path $RootDir "target\release\ritsu-vis.exe") (Join-Path $OutputDir "ritsu-vis.exe")
 Copy-Item (Join-Path $RootDir "LICENSE") (Join-Path $OutputDir "LICENSE.txt")
 Copy-Item (Join-Path $RootDir "ritsu-vis-rs\readme-release.txt") (Join-Path $OutputDir "README.txt")
+$SamplesSrcDir = Join-Path $RootDir "ritsu-vis-rs\src-tauri\fixtures\logs"
+$SamplesDstDir = Join-Path $OutputDir "samples"
+New-Item -ItemType Directory -Force -Path $SamplesDstDir | Out-Null
+Copy-Item (Join-Path $SamplesSrcDir "server_normal.log") (Join-Path $SamplesDstDir "server_normal.log")
+Copy-Item (Join-Path $SamplesSrcDir "server_failsafe_consecutive_faults.log") (Join-Path $SamplesDstDir "server_failsafe_consecutive_faults.log")
 
 
 
