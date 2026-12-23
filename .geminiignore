@@ -39,5 +39,5 @@ Thumbs.db
 # !**/fixtures/**
 /demo/robot-pipeline/build/
 /demo/robot-pipeline/planner_node/target/
-/rt-client-c/examples/build/
+/ritsu-client-c/examples/build/
 # /utils/release-pkg/

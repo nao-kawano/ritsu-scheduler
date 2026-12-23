@@ -13,7 +13,7 @@
 # limitations under the License.
 # ==============================================================================
 #
-# Ubuntu 24.04 LTS build environment for generating the rt-vis Linux x64 AppImage.
+# Ubuntu 24.04 LTS build environment for generating the ritsu-vis Linux x64 AppImage.
 
 FROM ubuntu:24.04
 

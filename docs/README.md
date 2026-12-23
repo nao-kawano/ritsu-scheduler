@@ -15,9 +15,9 @@ User-facing guides and configuration references.
   - [robot-pipeline](../demo/robot-pipeline/README.md) — 5 Hz Fork-Join DAG coordination (C, Python, Rust)
   - [iceoryx2-pipeline](../demo/iceoryx2-pipeline/README.md) — 10 Hz Control + Data Plane integration (Rust, Python, Eclipse iceoryx2)
 - **Client Libraries**
-  - [Rust Client (`rt-client-rs`)](../rt-client-rs/README.md)
-  - [Python Client (`rt-client-py`)](../rt-client-py/README.md)
-  - [C/C++ Client (`rt-client-c`)](../rt-client-c/README.md)
+  - [Rust Client (`ritsu-client-rs`)](../ritsu-client-rs/README.md)
+  - [Python Client (`ritsu-client-py`)](../ritsu-client-py/README.md)
+  - [C/C++ Client (`ritsu-client-c`)](../ritsu-client-c/README.md)
 
 ## Specifications
 

@@ -28,11 +28,11 @@ Write-Host "====================================================================
 Write-Host "  Ritsu Scheduler - iceoryx2 Zero-Copy Pipeline Demo (Windows)" -ForegroundColor Cyan
 Write-Host "================================================================================" -ForegroundColor Cyan
 
-# 1. Build rt-server (always ensure latest release binary)
-Write-Host "[1/3] Building rt-server (release)..." -ForegroundColor Yellow
-cargo build --manifest-path "$repoRoot/Cargo.toml" -p rt-server --release
-if ($LASTEXITCODE -ne 0) { throw "Failed to build rt-server" }
-$serverExe = "$repoRoot/target/release/rt-server.exe"
+# 1. Build ritsu-server (always ensure latest release binary)
+Write-Host "[1/3] Building ritsu-server (release)..." -ForegroundColor Yellow
+cargo build --manifest-path "$repoRoot/Cargo.toml" -p ritsu-server --release
+if ($LASTEXITCODE -ne 0) { throw "Failed to build ritsu-server" }
+$serverExe = "$repoRoot/target/release/ritsu-server.exe"
 
 # 2. Build demo Rust workspace (shared_types, sensor_node, actuator_node)
 Write-Host "[2/3] Building iceoryx2-pipeline Rust nodes (release)..." -ForegroundColor Yellow
@@ -45,7 +45,7 @@ $actuatorExe = "$scriptDir/target/release/actuator_node.exe"
 if (-not (Test-Path $actuatorExe)) { $actuatorExe = "$scriptDir/target/release/actuator-node.exe" }
 
 # 3. Prepare isolated Python virtual environment (.venv) before launching nodes
-# Pre-building .venv here avoids consuming RtClient startup_wait_sec during launch.
+# Pre-building .venv here avoids consuming RitsuClient startup_wait_sec during launch.
 Write-Host "[3/3] Preparing isolated Python venv (.venv)..." -ForegroundColor Yellow
 $venvDir = "$scriptDir/.venv"
 $venvPython = "$venvDir/Scripts/python.exe"
@@ -101,5 +101,5 @@ Start-NodeWindow "[actuator_node (Rust)]" "& '$actuatorExe'"
 
 Write-Host "--------------------------------------------------------------------------------" -ForegroundColor Cyan
 Write-Host "  Pipeline running! Check each node window to observe the 33-cycle sequence." -ForegroundColor Green
-Write-Host "  When completed, logs will be saved to: demo/iceoryx2-pipeline/logs/rt-server.log" -ForegroundColor Yellow
+Write-Host "  When completed, logs will be saved to: demo/iceoryx2-pipeline/logs/ritsu-server.log" -ForegroundColor Yellow
 Write-Host "--------------------------------------------------------------------------------" -ForegroundColor Cyan

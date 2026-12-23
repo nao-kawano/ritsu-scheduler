@@ -26,10 +26,10 @@ echo "==========================================================================
 echo "  Ritsu Scheduler - iceoryx2 Zero-Copy Pipeline Demo (Linux / macOS)"
 echo "================================================================================"
 
-# 1. Build rt-server (always ensure latest release binary)
-echo "[1/3] Building rt-server (release)..."
-cargo build --manifest-path "$REPO_ROOT/Cargo.toml" -p rt-server --release
-SERVER_EXE="$REPO_ROOT/target/release/rt-server"
+# 1. Build ritsu-server (always ensure latest release binary)
+echo "[1/3] Building ritsu-server (release)..."
+cargo build --manifest-path "$REPO_ROOT/Cargo.toml" -p ritsu-server --release
+SERVER_EXE="$REPO_ROOT/target/release/ritsu-server"
 
 # 2. Build demo Rust workspace (shared_types, sensor_node, actuator_node)
 echo "[2/3] Building iceoryx2-pipeline Rust nodes (release)..."
@@ -46,7 +46,7 @@ if [ ! -f "$ACTUATOR_EXE" ] && [ -f "$SCRIPT_DIR/target/release/actuator-node" ]
 fi
 
 # 3. Prepare isolated Python virtual environment (.venv) before launching nodes
-# Pre-building .venv here avoids consuming RtClient startup_wait_sec during launch.
+# Pre-building .venv here avoids consuming RitsuClient startup_wait_sec during launch.
 echo "[3/3] Preparing isolated Python venv (.venv)..."
 VENV_DIR="$SCRIPT_DIR/.venv"
 VENV_PYTHON="$VENV_DIR/bin/python"
@@ -181,7 +181,7 @@ if [ "$TERMINAL_MODE" != "none" ]; then
 
     echo "--------------------------------------------------------------------------------"
     echo "  Pipeline running! Check each node window to observe the 33-cycle sequence."
-    echo "  When completed, logs will be saved to: demo/iceoryx2-pipeline/logs/rt-server.log"
+    echo "  When completed, logs will be saved to: demo/iceoryx2-pipeline/logs/ritsu-server.log"
     echo "--------------------------------------------------------------------------------"
 else
     echo "No supported GUI terminal detected; starting clients in background and server in foreground."

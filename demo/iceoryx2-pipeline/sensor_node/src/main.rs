@@ -22,7 +22,7 @@ use iceoryx2::port::publisher::Publisher;
 use iceoryx2::prelude::{
     ipc, set_log_level_from_env_or, LogLevel, NodeBuilder, NodeName, ServiceName,
 };
-use rt_client::{MessageType, RtClient};
+use ritsu_client::{MessageType, RitsuClient};
 use shared_types::{
     PayloadHeader, SensorResult, IMAGE_DATA_LEN, IMAGE_HEIGHT, IMAGE_WIDTH,
     QOS_ENABLE_SAFE_OVERFLOW, QOS_HISTORY_SIZE, QOS_SUBSCRIBER_MAX_BORROWED_SAMPLES,
@@ -159,7 +159,7 @@ fn main() {
     let mut image_buf = vec![0u8; IMAGE_DATA_LEN];
 
     // Join Ritsu real-time scheduler as client 10 (100 ms periodic slot).
-    let mut client = RtClient::new(HOST, PORT, CLIENT_ID, INTERVAL_SEC, STARTUP_WAIT_SEC);
+    let mut client = RitsuClient::new(HOST, PORT, CLIENT_ID, INTERVAL_SEC, STARTUP_WAIT_SEC);
     if !client.join() {
         println!("[{NODE_NAME}] Failed to join server at {HOST}:{PORT}");
         wait_for_enter();

@@ -13,17 +13,17 @@ shutdown_timeout_ms = 0
 stats_interval_cycle = 10
 # Console log level filter ("error", "warn", "info", "debug", "trace")
 log_level = "info"
-# Directory where rt-server writes structured logs (imported by rt-vis)
+# Directory where ritsu-server writes structured logs (imported by ritsu-vis)
 log_file_dir = "./logs"
 # File log level filter (keep "debug" to record full Gantt chart traces)
 log_file_level = "debug"
 
 [server_config.transport]
-# Transport protocol used by rt-server for Control Plane signaling
+# Transport protocol used by ritsu-server for Control Plane signaling
 type = "udp"
 # Bind IPv4 address (loopback for local demo; use "0.0.0.0" for external access)
 addr = "127.0.0.1"
-# UDP port bound by rt-server (1-65535)
+# UDP port bound by ritsu-server (1-65535)
 port = 7878
 
 # 1. Sensor acquisition (periodic cycle start)

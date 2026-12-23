@@ -41,7 +41,7 @@ desktop.ini
 **/test_logs/
 *.log
 !**/fixtures/**
-/rt-client-c/examples/build/
-/rt-client-py/build/
-/rt-client-py/dist/
+/ritsu-client-c/examples/build/
+/ritsu-client-py/build/
+/ritsu-client-py/dist/
 /utils/release-pkg/

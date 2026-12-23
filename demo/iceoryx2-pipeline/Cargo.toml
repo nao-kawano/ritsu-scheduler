@@ -12,5 +12,5 @@ license = "Apache-2.0"
 
 [workspace.dependencies]
 iceoryx2 = "0.10.0"
-rt-client = { path = "../../rt-client-rs" }
+ritsu-client = { path = "../../ritsu-client-rs" }
 shared_types = { path = "shared_types" }

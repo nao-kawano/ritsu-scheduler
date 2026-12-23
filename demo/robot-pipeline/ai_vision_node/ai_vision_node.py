@@ -21,11 +21,11 @@ import random
 import sys
 import time
 
-# Add path to rt-client-py directory in the repository root.
+# Add path to ritsu-client-py directory in the repository root.
 _REPO_ROOT: Path = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(_REPO_ROOT / "rt-client-py"))
+sys.path.insert(0, str(_REPO_ROOT / "ritsu-client-py"))
 
-from rtclient import ResponseType, RtClient  # noqa: E402
+from ritsu_client import ResponseType, RitsuClient  # noqa: E402
 
 # ------------------------------------------------------------------------------
 # Ritsu Scheduler Constants
@@ -69,8 +69,8 @@ def wait_for_enter() -> None:
 # Main Control Loop
 # ------------------------------------------------------------------------------
 def main() -> int:
-    """Initialize RtClient and execute the AI vision control loop."""
-    client: RtClient = RtClient(
+    """Initialize RitsuClient and execute the AI vision control loop."""
+    client: RitsuClient = RitsuClient(
         HOST,
         PORT,
         CLIENT_ID,

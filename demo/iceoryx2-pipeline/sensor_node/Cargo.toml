@@ -6,5 +6,5 @@ license.workspace = true
 
 [dependencies]
 iceoryx2.workspace = true
-rt-client.workspace = true
+ritsu-client.workspace = true
 shared_types.workspace = true

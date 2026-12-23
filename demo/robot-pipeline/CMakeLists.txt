@@ -11,19 +11,19 @@ else()
     add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-# Interface library for rtclient headers and required platform sockets/multimedia libraries
-add_library(rtclient_headers INTERFACE)
-target_include_directories(rtclient_headers INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/../../rt-client-c)
+# Interface library for ritsu_client headers and required platform sockets/multimedia libraries
+add_library(ritsu_client_headers INTERFACE)
+target_include_directories(ritsu_client_headers INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/../../ritsu-client-c)
 if(WIN32)
-    target_link_libraries(rtclient_headers INTERFACE ws2_32 winmm)
+    target_link_libraries(ritsu_client_headers INTERFACE ws2_32 winmm)
 endif()
 
 # C mock nodes
 add_executable(sensor_node sensor_node/sensor_node.c)
-target_link_libraries(sensor_node PRIVATE rtclient_headers)
+target_link_libraries(sensor_node PRIVATE ritsu_client_headers)
 
 add_executable(odometry_node odometry_node/odometry_node.c)
-target_link_libraries(odometry_node PRIVATE rtclient_headers)
+target_link_libraries(odometry_node PRIVATE ritsu_client_headers)
 
 add_executable(motor_node motor_node/motor_node.c)
-target_link_libraries(motor_node PRIVATE rtclient_headers)
+target_link_libraries(motor_node PRIVATE ritsu_client_headers)

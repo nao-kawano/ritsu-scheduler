@@ -9,4 +9,4 @@ edition = "2024"
 license = "Apache-2.0"
 
 [workspace.dependencies]
-rt-client = { path = "../../rt-client-rs" }
+ritsu-client = { path = "../../ritsu-client-rs" }

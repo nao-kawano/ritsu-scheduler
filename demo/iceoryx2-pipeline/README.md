@@ -11,7 +11,7 @@ The demo runs a 3-node perception-to-actuation pipeline at **10 Hz (100 ms cycle
 - **Control Plane vs. Data Plane Separation**: Ritsu strictly coordinates execution timing, DAG dependency ordering, and fault arbitration over UDP without touching payload bytes, while `iceoryx2` transfers `#[repr(C)]` / `ctypes.Structure` payloads through lock-free shared memory without daemon processes or serialization.
 - **Cross-Language Zero-Copy IPC**: Transfers 307,232-byte camera frames (`Rust` -> `Python`) and 40-byte vision results (`Python` -> `Rust`) while keeping shared-memory borrow lifetimes scoped strictly to processing.
 - **Deterministic Degradation & Fail-Safe**: Demonstrates early fallback completion on invalid frames, upstream/downstream `SKIP` protection during an AI spike, autonomous recovery, and `E-STOP` full-system shutdown on consecutive `SKIP`s.
-- **Isolated Environment & Visualizer Integration**: Uses a standalone Cargo workspace and a demo-local Python `.venv`, and records detailed execution traces in `logs/rt-server.log` for inspection in `rt-vis`.
+- **Isolated Environment & Visualizer Integration**: Uses a standalone Cargo workspace and a demo-local Python `.venv`, and records detailed execution traces in `logs/ritsu-server.log` for inspection in `ritsu-vis`.
 
 ---
 
@@ -20,14 +20,14 @@ The demo runs a 3-node perception-to-actuation pipeline at **10 Hz (100 ms cycle
 Ensure the following toolchains are installed on your system before running the demo:
 
 ### Windows
-- **Rust toolchain** (`cargo`, `rustc`): Version 1.85 or later (required for Rust edition `2024`; 1.94 or later when building `rt-vis` from source).
+- **Rust toolchain** (`cargo`, `rustc`): Version 1.85 or later (required for Rust edition `2024`; 1.94 or later when building `ritsu-vis` from source).
 - **Python 3**: Version 3.12 or later (accessible via `py` or `python`, with the `venv` module).
-- **Node.js & npm**: Version 22.12 or later (required only when building `rt-vis` from source; optional if using the pre-built Windows binary).
+- **Node.js & npm**: Version 22.12 or later (required only when building `ritsu-vis` from source; optional if using the pre-built Windows binary).
 
 ### Linux / macOS
-- **Rust toolchain** (`cargo`, `rustc`): Version 1.85 or later (required for Rust edition `2024`; 1.94 or later when building `rt-vis` from source).
+- **Rust toolchain** (`cargo`, `rustc`): Version 1.85 or later (required for Rust edition `2024`; 1.94 or later when building `ritsu-vis` from source).
 - **Python 3**: Version 3.12 or later (`python3`, with `python3-venv` installed on Debian/Ubuntu).
-- **Node.js & npm**: Version 22.12 or later (required only when building `rt-vis` from source; optional if using the pre-built Linux x64 binary).
+- **Node.js & npm**: Version 22.12 or later (required only when building `ritsu-vis` from source; optional if using the pre-built Linux x64 binary).
 
 > [!NOTE]
 > `iceoryx2==0.10.0` for Python does **not** need to be installed globally. The launch scripts automatically manage an isolated virtual environment at `demo/iceoryx2-pipeline/.venv`.
@@ -42,7 +42,7 @@ Ensure the following toolchains are installed on your system before running the 
 flowchart LR
     subgraph ControlPlane ["Control Plane: Ritsu (UDP 127.0.0.1:7878)"]
         direction TB
-        Server["rt-server<br/>(100 ms / 10 Hz Scheduler)"]
+        Server["ritsu-server<br/>(100 ms / 10 Hz Scheduler)"]
     end
 
     subgraph Pipeline ["Pipeline Nodes (Execution Order)"]
@@ -93,8 +93,8 @@ Scheduler parameters are defined in [`config.toml`](config.toml).
 | Shutdown Timeout | `shutdown_timeout_ms` | `0` | Shutdown wait timeout in ms (`0` = disabled) |
 | Stats Interval | `stats_interval_cycle` | `10` | Console summary frequency (every 10 cycles) |
 | Console Log Level | `log_level` | `"info"` | Console output verbosity |
-| Log Directory | `log_file_dir` | `"./logs"` | Output directory for `rt-server.log` |
-| File Log Level | `log_file_level` | `"debug"` | Detailed trace level required by `rt-vis` |
+| Log Directory | `log_file_dir` | `"./logs"` | Output directory for `ritsu-server.log` |
+| File Log Level | `log_file_level` | `"debug"` | Detailed trace level required by `ritsu-vis` |
 | Transport Type | `transport.type` | `"udp"` | Control Plane transport protocol |
 | Bind Address | `transport.addr` | `"127.0.0.1"` | Bind IPv4 address for Control Plane |
 | Server UDP Port | `transport.port` | `7878` | Control Plane UDP signaling port |
@@ -111,7 +111,7 @@ All clients share `start_cycle = 0`, `interval = 1`, `offset = 0`, and `max_cons
 
 ### 3.3. 33-Cycle Scenario Sequence (`Cyc 00`–`Cyc 32`)
 
-All payload headers, `rt-server` logs, and node console logs (`[Cyc 00]`–`[Cyc 32]`) consistently use **0-indexed `running_cycle` (`0..32`)**.
+All payload headers, `ritsu-server` logs, and node console logs (`[Cyc 00]`–`[Cyc 32]`) consistently use **0-indexed `running_cycle` (`0..32`)**.
 
 | Cycle (`running_cycle`) | Phase | Events & Behavior | Ritsu Control Plane & Fail-Safe Result |
 | :---: | :--- | :--- | :--- |
@@ -119,11 +119,11 @@ All payload headers, `rt-server` logs, and node console logs (`[Cyc 00]`–`[Cyc
 | **10** | **Phase 2: Invalid Frame & Early Fallback** | `sensor_node` sets `header.status = 1` (`STATUS_INVALID`). `ai_vision_node` detects `status != 0`, switches to lightweight fallback (**~5 ms**), and propagates `status = 1`. | `actuator_node` starts **~35 ms earlier** than nominal, logs `CRUISE(FALLBACK) speed=100% (reason=status=1, src_cyc=10)`, and finishes with increased cycle slack. |
 | **11–19** | **Phase 2: Recovery** | `sensor_node` restores `status = 0` (`STATUS_VALID`); `ai_vision_node` returns to ~40 ms inference. | Nominal cruising resumes immediately with zero missed cycles. |
 | **20** | **Phase 3: AI Spike** | `ai_vision_node` spikes to **~110 ms**, crossing the 100 ms cycle boundary. | At Cyc 21 boundary, `ai_vision_node` is still running (`Overrun`). |
-| **21** | **Phase 3: Single SKIP** | `rt-server` issues `SKIP` to `sensor_node` and `actuator_node`. `ai_vision_node` finishes ~10 ms into Cyc 21 (`DONE=OK`, then receives `LATE` on next `READY`). | `actuator_node` increments `consecutive_skips = 1` and engages **Braking mode (speed 50%)**. |
+| **21** | **Phase 3: Single SKIP** | `ritsu-server` issues `SKIP` to `sensor_node` and `actuator_node`. `ai_vision_node` finishes ~10 ms into Cyc 21 (`DONE=OK`, then receives `LATE` on next `READY`). | `actuator_node` increments `consecutive_skips = 1` and engages **Braking mode (speed 50%)**. |
 | **22–29** | **Phase 3: Autonomous Recovery** | `ai_vision_node` runs normally (~40 ms) and publishes `cycle = 22` (`safe_overflow` overwrites stale `cycle = 20`). | `actuator_node` verifies `header.cycle == 22`, resets `consecutive_skips = 0`, and resumes **100% cruising**. |
 | **30** | **Phase 4: Severe Freeze** | `ai_vision_node` freezes for **~300 ms** (spanning multiple cycles). | `ai_vision_node` enters `Overrun`. |
-| **31** | **Phase 4: 1st SKIP** | `ai_vision_node` remains frozen. | `rt-server` sends `SKIP`; `actuator_node` engages **Braking mode (`consecutive_skips = 1`)**. |
-| **32** | **Phase 4: 2nd SKIP & E-STOP** | `ai_vision_node` remains frozen. | `rt-server` sends 2nd consecutive `SKIP`; `actuator_node` triggers **E-STOP (speed 0%)** and calls `client.exit()`, causing `rt-server` to broadcast `ERROR` (`ClientExit`) so all nodes shut down cleanly. |
+| **31** | **Phase 4: 1st SKIP** | `ai_vision_node` remains frozen. | `ritsu-server` sends `SKIP`; `actuator_node` engages **Braking mode (`consecutive_skips = 1`)**. |
+| **32** | **Phase 4: 2nd SKIP & E-STOP** | `ai_vision_node` remains frozen. | `ritsu-server` sends 2nd consecutive `SKIP`; `actuator_node` triggers **E-STOP (speed 0%)** and calls `client.exit()`, causing `ritsu-server` to broadcast `ERROR` (`ClientExit`) so all nodes shut down cleanly. |
 
 ---
 
@@ -155,8 +155,8 @@ cd demo/iceoryx2-pipeline
 
 ### Execution Lifecycle
 
-1. **Build & Pre-Provision**: Builds `rt-server` (release), builds the demo Rust workspace (release), and ensures `demo/iceoryx2-pipeline/.venv` has `iceoryx2==0.10.0` **before** launching `rt-server` so setup never consumes `startup_wait_sec`.
-2. **Dedicated Window Launch**: Opens separate, titled console windows for `rt-server`, `sensor_node` (CID 10), `ai_vision_node` (CID 20), and `actuator_node` (CID 30).
+1. **Build & Pre-Provision**: Builds `ritsu-server` (release), builds the demo Rust workspace (release), and ensures `demo/iceoryx2-pipeline/.venv` has `iceoryx2==0.10.0` **before** launching `ritsu-server` so setup never consumes `startup_wait_sec`.
+2. **Dedicated Window Launch**: Opens separate, titled console windows for `ritsu-server`, `sensor_node` (CID 10), `ai_vision_node` (CID 20), and `actuator_node` (CID 30).
 3. **Pause on Completion**: After E-STOP shutdown in Cycle 32, each client node displays `[Process completed] Press Enter key to close...` so you can inspect the timing logs before closing the windows.
 
 ---
@@ -172,28 +172,28 @@ Each node separates Data Plane IPC overhead, combined Control + Data Plane laten
 | **`ipc_write_us`** | `loan_uninit()` -> payload write -> `send()` (monotonic: `Instant` / `perf_counter_ns`) | `sensor_node`, `ai_vision_node` | Pure Data Plane allocation and write cost (excludes simulated work sleep). |
 | **`ipc_read_us`** | `receive()` drain loop -> payload dereference (monotonic: `Instant` / `perf_counter_ns`) | `ai_vision_node`, `actuator_node` | Pure Data Plane zero-copy receive cost (microsecond-range even for 307 KB frames). |
 | **`e2e_us`** | Sender `header.timestamp_us` (before `send()`) -> Receiver `receive()` (wall clock: `SystemTime` / `time.time_ns()`) | `ai_vision_node`, `actuator_node` | Inter-stage latency including `iceoryx2` transfer and Ritsu UDP `DONE` -> `START` arbitration. |
-| **`proc_ms`** | `START` received -> before `notify_done()` (includes simulated work sleep) | All nodes | Total task duration matching the `rt-vis` Gantt chart bar width. |
+| **`proc_ms`** | `START` received -> before `notify_done()` (includes simulated work sleep) | All nodes | Total task duration matching the `ritsu-vis` Gantt chart bar width. |
 
-### 5.2. Visualizing with `rt-vis`
+### 5.2. Visualizing with `ritsu-vis`
 
-Execution events and cycle statistics are recorded in `demo/iceoryx2-pipeline/logs/rt-server.log`.
+Execution events and cycle statistics are recorded in `demo/iceoryx2-pipeline/logs/ritsu-server.log`.
 
 #### Steps to Inspect
-1. Launch `rt-vis`:
-   - **Pre-built binary (Windows / Linux x64):** Download the latest `rt-vis` archive from [GitHub Releases](https://github.com/nao-kawano/ritsu-scheduler/releases), extract it, and run `rt-vis.exe` (Windows) or `./rt-vis.AppImage` (Linux x64; add `--appimage-extract-and-run` if FUSE is unavailable).
+1. Launch `ritsu-vis`:
+   - **Pre-built binary (Windows / Linux x64):** Download the latest `ritsu-vis` archive from [GitHub Releases](https://github.com/nao-kawano/ritsu-scheduler/releases), extract it, and run `ritsu-vis.exe` (Windows) or `./ritsu-vis.AppImage` (Linux x64; add `--appimage-extract-and-run` if FUSE is unavailable).
    - **From source (Windows / Linux / macOS):** Run from the repository root:
      ```bash
      # Install dependencies (first time only)
-     npm --prefix rt-vis-rs install
+     npm --prefix ritsu-vis-rs install
 
      # Launch the visualizer
-     npm --prefix rt-vis-rs run tauri dev
+     npm --prefix ritsu-vis-rs run tauri dev
      ```
 2. Navigate to **Analyze** mode in the top navigation bar.
-3. Open `demo/iceoryx2-pipeline/logs/rt-server.log`.
+3. Open `demo/iceoryx2-pipeline/logs/ritsu-server.log`.
 
 #### Key Observations on the Gantt Chart
 - **Phase 1 (`Cyc 00`–`09`)**: Tight deterministic chaining (`10 -> 20 -> 30`) with actual durations (`~10 ms`, `~40 ms`, `~15 ms`) matching `expected_duration_ms` and ~35 ms end-of-cycle slack.
 - **Phase 2 (`Cyc 10`)**: `ai_vision_node` shrinks from 40 ms to ~5 ms on `STATUS_INVALID` fallback, dispatching `actuator_node` ~35 ms earlier and visibly expanding end-of-cycle slack.
-- **Phase 3 (`Cyc 20`–`22`)**: `ai_vision_node` overruns the 100 ms boundary at `Cyc 20`, `rt-server` issues `SKIP` to `sensor_node` and `actuator_node` at `Cyc 21`, and deterministic alignment returns at `Cyc 22`.
+- **Phase 3 (`Cyc 20`–`22`)**: `ai_vision_node` overruns the 100 ms boundary at `Cyc 20`, `ritsu-server` issues `SKIP` to `sensor_node` and `actuator_node` at `Cyc 21`, and deterministic alignment returns at `Cyc 22`.
 - **Phase 4 (`Cyc 30`–`32`)**: The 300 ms freeze triggers consecutive `SKIP`s at `Cyc 31` and `Cyc 32`, followed immediately by client-initiated shutdown from `actuator_node` (CID 30).

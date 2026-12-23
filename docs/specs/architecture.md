@@ -7,7 +7,7 @@ The following diagram shows the structural relationships and ownership between t
 ```mermaid
 graph TD
     %% Server Project
-    subgraph "rt-server-rs (Scheduler)"
+    subgraph "ritsu-server-rs (Scheduler)"
         Main[Main]
         EM[EventManager]
 
@@ -31,33 +31,33 @@ graph TD
     end
 
     %% Config Project
-    subgraph "rt-config-rs (Common)"
+    subgraph "ritsu-config-rs (Common)"
         SC[SchedulerConfig]
     end
 
     %% Core Project
-    subgraph "rt-core-rs (Core)"
+    subgraph "ritsu-core-rs (Core)"
         SCH[Scheduler]
     end
 
     %% Client Projects
-    subgraph "rt-client-rs (Rust Client Lib)"
+    subgraph "ritsu-client-rs (Rust Client Lib)"
         RCL[Rust Client API]
     end
-    subgraph "rt-client-py (Python Client)"
+    subgraph "ritsu-client-py (Python Client)"
         PCL[Python Client API]
     end
-    subgraph "rt-client-c (C/C++ Client)"
+    subgraph "ritsu-client-c (C/C++ Client)"
         CCL[C/C++ Client API]
     end
 
     %% Message Project
-    subgraph "rt-message-rs (Common)"
+    subgraph "ritsu-message-rs (Common)"
         Msg[Message Struct / Types]
     end
 
     %% Visualization Project
-    subgraph "rt-vis-rs (Visualizer)"
+    subgraph "ritsu-vis-rs (Visualizer)"
         VIS[Visualizer]
     end
 

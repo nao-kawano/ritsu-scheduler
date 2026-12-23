@@ -15,7 +15,7 @@
 # ==============================================================================
 #
 # Interactive orchestrator for building Linux x64 release packages of
-# rt-server and rt-vis.
+# ritsu-server and ritsu-vis.
 
 set -euo pipefail
 
@@ -30,10 +30,10 @@ usage() {
     cat <<'EOF'
 Usage: release-all.sh [OPTIONS]
 
-Interactively build and package Linux x64 releases for rt-server and rt-vis.
+Interactively build and package Linux x64 releases for ritsu-server and ritsu-vis.
 
 Options:
-  --rebuild-image  Force rebuild of the rt-vis Docker builder image
+  --rebuild-image  Force rebuild of the ritsu-vis Docker builder image
   -y, --yes        Pass --yes to individual release scripts
   -h, --help       Show this help message
 EOF
@@ -97,30 +97,30 @@ done
 
 cd "${ROOT_DIR}"
 
-SERVER_DEFAULT_VER="$(read_cargo_version "${ROOT_DIR}/rt-server-rs/Cargo.toml")"
-VIS_DEFAULT_VER="$(read_cargo_version "${ROOT_DIR}/rt-vis-rs/src-tauri/Cargo.toml")"
+SERVER_DEFAULT_VER="$(read_cargo_version "${ROOT_DIR}/ritsu-server-rs/Cargo.toml")"
+VIS_DEFAULT_VER="$(read_cargo_version "${ROOT_DIR}/ritsu-vis-rs/src-tauri/Cargo.toml")"
 
 echo "=================================================="
 echo " Ritsu Scheduler Release System (Linux x64)"
 echo "=================================================="
 
 echo ""
-echo ">> Configure [rt-server] Release:"
+echo ">> Configure [ritsu-server] Release:"
 RELEASE_SERVER=false
 SERVER_VERSION=""
-if prompt_yes_no_default_yes "Do you want to release rt-server? (Y/n) [Default: Y]: "; then
+if prompt_yes_no_default_yes "Do you want to release ritsu-server? (Y/n) [Default: Y]: "; then
     RELEASE_SERVER=true
-    read -r -p "Enter rt-server version [Default: ${SERVER_DEFAULT_VER}]: " INPUT_SERVER_VER
+    read -r -p "Enter ritsu-server version [Default: ${SERVER_DEFAULT_VER}]: " INPUT_SERVER_VER
     SERVER_VERSION="${INPUT_SERVER_VER:-${SERVER_DEFAULT_VER}}"
 fi
 
 echo ""
-echo ">> Configure [rt-vis] Release:"
+echo ">> Configure [ritsu-vis] Release:"
 RELEASE_VIS=false
 VIS_VERSION=""
-if prompt_yes_no_default_yes "Do you want to release rt-vis (Visualizer)? (Y/n) [Default: Y]: "; then
+if prompt_yes_no_default_yes "Do you want to release ritsu-vis (Visualizer)? (Y/n) [Default: Y]: "; then
     RELEASE_VIS=true
-    read -r -p "Enter rt-vis version [Default: ${VIS_DEFAULT_VER}]: " INPUT_VIS_VER
+    read -r -p "Enter ritsu-vis version [Default: ${VIS_DEFAULT_VER}]: " INPUT_VIS_VER
     VIS_VERSION="${INPUT_VIS_VER:-${VIS_DEFAULT_VER}}"
 fi
 
@@ -129,18 +129,18 @@ fi
 echo ""
 echo "--------------------------------------------------"
 if [[ "${RELEASE_SERVER}" == true ]]; then
-    echo "[1/2] Processing [rt-server] release (Version: ${SERVER_VERSION})..."
+    echo "[1/2] Processing [ritsu-server] release (Version: ${SERVER_VERSION})..."
     "${SCRIPT_DIR}/release-server.sh" --version "${SERVER_VERSION}" ${EXTRA_SERVER_ARGS[@]+"${EXTRA_SERVER_ARGS[@]}"}
 else
-    echo "[1/2] Skipped [rt-server] release."
+    echo "[1/2] Skipped [ritsu-server] release."
 fi
 
 echo "--------------------------------------------------"
 if [[ "${RELEASE_VIS}" == true ]]; then
-    echo "[2/2] Processing [rt-vis] release (Version: ${VIS_VERSION})..."
+    echo "[2/2] Processing [ritsu-vis] release (Version: ${VIS_VERSION})..."
     "${SCRIPT_DIR}/release-vis.sh" --version "${VIS_VERSION}" ${EXTRA_VIS_ARGS[@]+"${EXTRA_VIS_ARGS[@]}"}
 else
-    echo "[2/2] Skipped [rt-vis] release."
+    echo "[2/2] Skipped [ritsu-vis] release."
 fi
 
 echo ""
