@@ -217,8 +217,9 @@ class RitsuClient:
             _ = self._send_request(RequestType.EXIT,
                                    self.config.RETRY_SEC_EXIT,
                                    self.config.RETRY_COUNT_EXIT)
-            self.sock.close()
-            self.sock = None
+            if self.sock is not None:
+                self.sock.close()
+                self.sock = None
             self.connected = False
 
     def wait_next(self) -> tuple[ResponseType, dict[str, str]]:
@@ -266,6 +267,9 @@ class RitsuClient:
         Returns:
             Tuple[ResponseType, dict[str, str]]: The response type and extras from the server.
         """
+        sock = self.sock
+        if sock is None:
+            raise RuntimeError("socket is not initialized")
         self._clear_recv_buffer()
         ret_resp_type: ResponseType = ResponseType.ERROR
         ret_extras: dict[str, str] = {}
@@ -273,7 +277,7 @@ class RitsuClient:
         for count in range(1 + retry_count):
             self._log_debug(
                 f">> send {req_type.value} CID:{self.client_id:03d} MID:{self.message_id} ({count+1}/{1+retry_count}) t/o={timeout_sec:.3f}s")
-            self.sock.sendto(packet, (self.host, self.port))
+            sock.sendto(packet, (self.host, self.port))
             res = self._wait_for_matching_response(timeout_sec, req_type, self.message_id)
             if res is not None:
                 ret_resp_type, ret_extras = res
@@ -290,6 +294,9 @@ class RitsuClient:
         Returns:
             Tuple[ResponseType, dict[str, str]] | None: The matching ResponseType and extras or None if timeout.
         """
+        sock = self.sock
+        if sock is None:
+            raise RuntimeError("socket is not initialized")
         wait_start = time.time()
         while True:
             elapsed = time.time() - wait_start
@@ -297,9 +304,9 @@ class RitsuClient:
                 self._log_warn(f"timeout, retrying... {req_type.value}")
                 return None
             remaining = timeout_sec - elapsed
-            self.sock.settimeout(remaining)
+            sock.settimeout(remaining)
             try:
-                data, _ = self.sock.recvfrom(self.config.PACKET_SIZE)
+                data, _ = sock.recvfrom(self.config.PACKET_SIZE)
                 resp_type, resp_id, resp_cid, extras = self._parse_packet(data)
                 if resp_id == expected_mid and resp_cid == self.client_id:
                     self._log_debug(
@@ -382,13 +389,16 @@ class RitsuClient:
         This method is used to ensure that the buffer is empty before
         performing a new operation, preventing interference from stale data.
         """
-        self.sock.setblocking(False)
+        sock = self.sock
+        if sock is None:
+            raise RuntimeError("socket is not initialized")
+        sock.setblocking(False)
         while True:
             try:
-                _, _ = self.sock.recvfrom(self.config.PACKET_SIZE)
+                _, _ = sock.recvfrom(self.config.PACKET_SIZE)
             except (BlockingIOError, socket.error):
                 break
-        self.sock.setblocking(True)
+        sock.setblocking(True)
 
 
 if __name__ == "__main__":
