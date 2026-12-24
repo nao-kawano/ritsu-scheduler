@@ -6,6 +6,8 @@ Documentation for Ritsu is organized into **Guides** for users integrating and o
 
 User-facing guides and configuration references.
 
+- [Getting Started](./guides/getting-started.md)
+  - Step-by-step tutorial to add Ritsu scheduling to existing Python scripts, inspect execution logs in `ritsu-vis`, and handle an overrun.
 - [Client & Server Configuration](./guides/configuration.md)
   - Configuration for client dependencies, timing, server settings, and command-line overrides.
 

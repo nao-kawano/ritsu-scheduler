@@ -98,6 +98,8 @@ Ritsu fits alongside your stack as a lightweight, external coordinator:
 Experience Ritsu's deterministic scheduling through self-contained reference demos. Each demo isolates its own build artifacts and dependencies, and runs with a single script.
 
 > **Want to try `ritsu-vis` without building?** Download a pre-built package from [GitHub Releases](https://github.com/nao-kawano/ritsu-scheduler/releases) and open the bundled `samples/` logs directly in **Analyze** mode.
+>
+> **Ready to add Ritsu to your own scripts?** Follow the step-by-step [Getting Started Guide](docs/guides/getting-started.md).
 
 ### Available Demos
 
