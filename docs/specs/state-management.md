@@ -110,7 +110,8 @@ Note:
   - Server is waiting for `EXIT`.
   - **Note on Server Shutdown**: Based on the request-response model, shutdown notifications are delivered exclusively via `ERROR` responses.
     - Clients in the `Ready` state (waiting for response) receive an immediate `ERROR` and transition to `Exiting`.
-    - Other clients transition to `Exiting` after receiving an `ERROR` in response to their next request (typically `READY`).
+    - Other connected clients transition to `Exiting` after receiving an `ERROR` in response to their next request (typically `READY`).
+    - Late-arriving unjoined clients (`None`) sending `JOIN` while the server is `Exiting` also receive an immediate `ERROR` carrying the exit reason so they terminate without waiting; duplicate `JOIN` requests from already-joined clients (`Sync`, `Active`, or `Exiting`) are dropped without response.
 
 ### Server Lifecycle & Fail-Safe Transitions
 
@@ -134,4 +135,5 @@ stateDiagram-v2
 - **Startup Timeout (`Starting`)**: When `startup_timeout_ms > 0` and elapsed time since startup reaches or exceeds the threshold, the server logs unready clients in ascending CID order, emits `ABORT (Reason: StartupTimeout)`, sets `exit_reason` to `StartupTimeout`, and enters `Exiting` (or `Exited` immediately if no clients are active).
 - **Runtime Fail-Safe (`Running`)**: Evaluated **after** scheduling `on_start()`, updating statistics, and generating `START` / `SKIP` responses for the current cycle so that cycle responses and transition logs are never dropped. Each client with `max_consecutive_faults > 0` on its target cycle increments its consecutive fault counter when in `Overrun`, `Late`, or `Skip`; the counter resets to `0` only on normal `Running -> Idle` completion. Evaluation runs in ascending CID order: all clients reaching their threshold in the same cycle are logged, and the lowest CID is deterministically chosen for `ABORT (Reason: FailSafe, CID:XXX)` and `ERROR (reason=FailSafe, cid=XXX)`.
 - **Shutdown Timeout (`Exiting`)**: When `shutdown_timeout_ms > 0` and elapsed time since entering `Exiting` reaches or exceeds the threshold, the server logs remaining non-`None` clients in ascending CID order, emits `ABORT (Reason: ShutdownTimeout)`, and forces transition to `Exited`.
+- **Invalid-State Requests**: Across all manager states (`Starting`, `Running`, `Exiting`, `Exited`), client requests that are invalid for the current client or manager state—excluding valid retransmission cases (see [udp-packet-loss.md](./udp-packet-loss.md))—are dropped without response. `ERROR` responses are reserved for protocol version mismatches during `Starting` and shutdown notifications (`Exiting`).
 - **Process Exit Code**: Controlled operational stops—including `StartupTimeout`, `FailSafe`, and `ShutdownTimeout`—terminate with `ExitCode::SUCCESS`, reserving non-zero exit codes for fatal startup or configuration failures.
