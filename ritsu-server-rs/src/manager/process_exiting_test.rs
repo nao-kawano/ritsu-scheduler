@@ -156,18 +156,52 @@ fn test_on_client_join() {
     let mut ctx = create_context();
     let proc = ManagerProcExiting;
 
-    // setup condition.
-    // do nothing.
+    // setup condition: CID 0 has not joined yet (late arrival during shutdown).
+    ctx.clients.get_mut(&0).unwrap().state = ClientState::None;
+    ctx.num_active_clients = 2;
 
     // send event.
-    let m = Message::new(MessageType::Join, 0, 0, None).unwrap();
+    let m = Message::new(MessageType::Join, 5, 0, None).unwrap();
     let result = proc.on_client_join(&mut ctx, &m).unwrap();
 
     // check result.
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].mtype, MessageType::Error);
+    assert_eq!(result[0].mid, 5);
     assert_eq!(result[0].cid, 0);
     assert_eq!(result[0].get_extra("reason"), Some(&"Shutdown".to_string()));
+    assert_eq!(ctx.state, ManagerState::Exiting);
+    assert!(!ctx.state_changed);
+    assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::None);
+    assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Active);
+    assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Active);
+    assert_eq!(ctx.num_active_clients, 2);
+}
+
+#[test]
+fn test_on_client_join_already_joined_dropped() {
+    init_test_logger();
+    let mut ctx = create_context();
+    let proc = ManagerProcExiting;
+
+    // Cover all already-joined client states in one context.
+    ctx.clients.get_mut(&0).unwrap().state = ClientState::Sync;
+    ctx.clients.get_mut(&1).unwrap().state = ClientState::Active;
+    ctx.clients.get_mut(&2).unwrap().state = ClientState::Exiting;
+    ctx.num_active_clients = 3;
+
+    for (cid, mid) in [(0, 1), (1, 2), (2, 3)] {
+        let m = Message::new(MessageType::Join, mid, cid, None).unwrap();
+        let result = proc.on_client_join(&mut ctx, &m).unwrap();
+
+        assert!(result.is_empty());
+        assert_eq!(ctx.state, ManagerState::Exiting);
+        assert!(!ctx.state_changed);
+        assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Sync);
+        assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Active);
+        assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Exiting);
+        assert_eq!(ctx.num_active_clients, 3);
+    }
 }
 
 #[test]

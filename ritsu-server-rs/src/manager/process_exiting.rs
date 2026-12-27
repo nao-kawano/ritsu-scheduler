@@ -84,15 +84,32 @@ impl ManagerProc for ManagerProcExiting {
     fn on_client_join(&self, context: &mut ManagerContext, message: &Message) -> EventResult {
         trace!("on_client_join CID:{:03} MID:{}", message.cid, message.mid);
         let mut responses: Vec<Message> = Vec::new();
-        responses.push(
-            Message::new(
-                MessageType::Error,
-                message.mid,
-                message.cid,
-                context.exit_reason.clone(),
-            )
-            .unwrap(),
-        );
+        if let Some(client) = context.clients.get(&message.cid) {
+            match client.state {
+                ClientState::None => {
+                    // Reject late-arriving unjoined clients immediately so they do not wait.
+                    debug!(
+                        "<STAT> CYC:{:012} CID:{:03} MID:{} JOIN (Exiting)",
+                        context.running_cycle, message.cid, message.mid
+                    );
+                    responses.push(
+                        Message::new(
+                            MessageType::Error,
+                            message.mid,
+                            message.cid,
+                            context.exit_reason.clone(),
+                        )
+                        .unwrap(),
+                    );
+                }
+                ClientState::Sync | ClientState::Active | ClientState::Exiting => {
+                    warn!(
+                        "CYC:{:012} CID:{:03} MID:{} is already joined, dropped JOIN.",
+                        context.running_cycle, message.cid, message.mid
+                    );
+                }
+            }
+        }
         Ok(responses)
     }
 
