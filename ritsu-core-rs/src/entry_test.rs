@@ -71,6 +71,13 @@ fn test_set_state() {
     assert!(entry.set_state(ProcessState::Idle));
     assert!(entry.set_state(ProcessState::Ready));
 
+    // Running -> Overrun -> Idle -> Ready recovery flow (e.g., lost START packet).
+    entry.state = ProcessState::Ready;
+    assert!(entry.set_state(ProcessState::Running));
+    assert!(entry.set_state(ProcessState::Overrun));
+    assert!(entry.set_state(ProcessState::Idle));
+    assert!(entry.set_state(ProcessState::Ready));
+
     // Idle -> Late -> Idle flow.
     entry.state = ProcessState::Idle; // Ensure starting from Idle
     assert!(entry.set_state(ProcessState::Late));
@@ -90,6 +97,11 @@ fn test_set_state() {
     entry.state = ProcessState::Running;
     assert!(!entry.set_state(ProcessState::Ready)); // Running to Ready is invalid
     assert!(!entry.set_state(ProcessState::Late)); // Running to Late is invalid
+
+    entry.state = ProcessState::Overrun;
+    assert!(!entry.set_state(ProcessState::Ready)); // Overrun to Ready is invalid
+    assert!(!entry.set_state(ProcessState::Running)); // Overrun to Running is invalid
+    assert!(!entry.set_state(ProcessState::Skip)); // Overrun to Skip is invalid
 }
 
 #[test]

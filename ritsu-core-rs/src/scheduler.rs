@@ -261,11 +261,8 @@ impl Scheduler {
                     change.after = ProcessState::Running;
                     changes.push(change);
                 }
-                ProcessState::Overrun => {
-                    // cannot transition to Ready directly.
-                    warn!("CID:{:03} ignore ready in {:?}", entry.cid, entry.state);
-                }
-                ProcessState::Late => {
+                ProcessState::Overrun | ProcessState::Late => {
+                    // Recover from Overrun (e.g., lost START packet) or Late by returning to Idle.
                     entry.set_state(ProcessState::Idle);
                     change.after = ProcessState::Idle;
                     changes.push(change);

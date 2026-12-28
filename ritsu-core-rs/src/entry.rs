@@ -97,7 +97,7 @@ impl ProcessEntry {
                 _ => false,
             },
             ProcessState::Overrun => match new_state {
-                ProcessState::Late => true,
+                ProcessState::Late | ProcessState::Idle => true,
                 _ => false,
             },
             ProcessState::Idle => match new_state {

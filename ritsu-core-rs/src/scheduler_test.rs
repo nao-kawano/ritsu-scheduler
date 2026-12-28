@@ -156,6 +156,7 @@ fn test_on_ready_normal() {
         entry.state = ProcessState::Idle;
     }
     sched.entries.get_mut(&1).unwrap().state = ProcessState::Ready;
+    sched.entries.get_mut(&11).unwrap().state = ProcessState::Overrun;
     sched.entries.get_mut(&30).unwrap().state = ProcessState::Running;
 
     // send event.
@@ -202,7 +203,7 @@ fn test_on_ready_normal() {
         assert_eq!(changes.get(0).unwrap().after, ProcessState::Ready);
     }
 
-    // send event. maybe retransmission.
+    // send event. maybe retransmission while Running.
     let result = sched.on_ready(30);
     // check result.
     assert!(result.is_ok());
@@ -212,6 +213,17 @@ fn test_on_ready_normal() {
         assert_eq!(changes.get(0).unwrap().before, ProcessState::Running);
         assert_eq!(changes.get(0).unwrap().after, ProcessState::Running);
     }
+
+    // send event. recovery from Overrun transitions back to Idle.
+    let result = sched.on_ready(11);
+    assert!(result.is_ok());
+    if let Ok(changes) = &result {
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes.get(0).unwrap().cid, 11);
+        assert_eq!(changes.get(0).unwrap().before, ProcessState::Overrun);
+        assert_eq!(changes.get(0).unwrap().after, ProcessState::Idle);
+    }
+    assert_eq!(sched.entries.get(&11).unwrap().state, ProcessState::Idle);
 
     // send event.
     let result = sched.on_ready(100);
@@ -454,6 +466,62 @@ fn test_scenario_overrun_and_late() {
     assert_eq!(changes.len(), 2); // 20 (Skip), 30 (Skip)
     assert_eq!(sched.entries.get(&20).unwrap().state, ProcessState::Skip);
     assert_eq!(sched.entries.get(&30).unwrap().state, ProcessState::Skip);
+}
+
+#[test]
+fn test_scenario_overrun_recovery_by_ready() {
+    init_test_logger();
+    let mut sched = Scheduler::new(create_entries());
+
+    // setup condition: all processes Ready.
+    for (_, entry) in sched.entries.iter_mut() {
+        entry.state = ProcessState::Ready;
+    }
+
+    // == cycle:0
+    // 0 starts (simulating lost START packet); 1 completes normally and readies.
+    let changes = sched.on_start(0).unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(sched.entries.get(&0).unwrap().state, ProcessState::Running);
+    let _ = sched.on_start(1).unwrap();
+    let _ = sched.on_done(1).unwrap();
+    let _ = sched.on_ready(1).unwrap();
+
+    // == cycle:2
+    // 0 transitions to Overrun and same-cycle dependents (10, 11) are skipped.
+    let changes = sched.on_start(0).unwrap();
+    assert_eq!(changes.len(), 3); // 0 (Overrun), 10 (Skip), 11 (Skip)
+    assert_eq!(sched.entries.get(&0).unwrap().state, ProcessState::Overrun);
+    assert_eq!(sched.entries.get(&10).unwrap().state, ProcessState::Skip);
+    assert_eq!(sched.entries.get(&11).unwrap().state, ProcessState::Skip);
+
+    let _ = sched.on_ready(1).unwrap();
+    let _ = sched.on_ready(10).unwrap();
+    let _ = sched.on_ready(11).unwrap();
+
+    // 0 retransmits READY while Overrun -> transitions back to Idle.
+    let changes = sched.on_ready(0).unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].cid, 0);
+    assert_eq!(changes[0].before, ProcessState::Overrun);
+    assert_eq!(changes[0].after, ProcessState::Idle);
+    assert_eq!(sched.entries.get(&0).unwrap().state, ProcessState::Idle);
+
+    // 0 sends a fresh READY after receiving LATE -> transitions to Ready.
+    let changes = sched.on_ready(0).unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].cid, 0);
+    assert_eq!(changes[0].before, ProcessState::Idle);
+    assert_eq!(changes[0].after, ProcessState::Ready);
+    assert_eq!(sched.entries.get(&0).unwrap().state, ProcessState::Ready);
+
+    // Next cycle starts cleanly.
+    let changes = sched.on_start(0).unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].cid, 0);
+    assert_eq!(changes[0].before, ProcessState::Ready);
+    assert_eq!(changes[0].after, ProcessState::Running);
+    assert_eq!(sched.entries.get(&0).unwrap().state, ProcessState::Running);
 }
 
 #[test]
