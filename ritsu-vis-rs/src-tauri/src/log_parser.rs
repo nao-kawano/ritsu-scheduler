@@ -245,8 +245,9 @@ impl LogParserContext {
                 exec.status = ExecutionStatus::Overrun;
             }
             self.record_instant_event(cid, cycle_num, current_us, InstantEventType::Overrun);
-        } else if stat_body.contains("Overrun -> Late") {
-            // Overrun task completes late upon receiving DONE; finalize bar and record Late event.
+        } else if stat_body.contains("Overrun -> Late") || stat_body.contains("Overrun -> Idle") {
+            // Overrun task completes late upon receiving DONE or recovers via READY retransmission;
+            // finalize bar and record Late event.
             if let Some(exec) = self.in_progress.remove(&cid) {
                 let duration_us = current_us.saturating_sub(exec.start_us);
                 self.executions_by_cid

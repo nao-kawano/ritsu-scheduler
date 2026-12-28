@@ -261,6 +261,81 @@ fn test_parse_retransmission_guard() {
     assert_eq!(execs[0].status, ExecutionStatus::Normal);
 }
 
+/// Validates closing of in-progress overrun bars and concurrency metrics on Overrun -> Idle recovery.
+#[test]
+fn test_parse_overrun_to_idle_recovery() {
+    let log = build_synthetic_log(
+        "2026/09/06 00:00:00.100000 [DEBUG] process_running - <STAT> CYC:000000000000 START\n\
+         2026/09/06 00:00:00.101000 [DEBUG] process_running - <STAT> CYC:000000000000 CID:001 MID:2 Ready -> Running (Cycle)\n\
+         2026/09/06 00:00:00.150000 [DEBUG] process_running - <STAT> CYC:000000000001 START\n\
+         2026/09/06 00:00:00.151000 [WARN ] process_running - <STAT> CYC:000000000001 CID:001 MID:2 Running -> Overrun\n\
+         2026/09/06 00:00:00.210000 [WARN ] process_running - <STAT> CYC:000000000001 CID:001 MID:2 Overrun -> Idle (Late)\n\
+         2026/09/06 00:00:00.211000 [DEBUG] process_running - <STAT> CYC:000000000001 CID:001 MID:3 Idle -> Ready\n\
+         2026/09/06 00:00:00.250000 [DEBUG] process_running - <STAT> CYC:000000000002 START\n\
+         2026/09/06 00:00:00.251000 [DEBUG] process_running - <STAT> CYC:000000000002 CID:001 MID:3 Ready -> Running (Cycle)\n\
+         2026/09/06 00:00:00.261000 [DEBUG] process_running - <STAT> CYC:000000000002 CID:001 MID:3 Running -> Idle\n",
+    );
+    let store = parse_log_str(&log).expect("Failed to parse Overrun -> Idle recovery log");
+
+    // Verify both the recovered overrun bar and the subsequent normal bar are closed properly.
+    let execs = store
+        .executions_by_cid
+        .get(&1)
+        .expect("Executions for CID 1 not found");
+    assert_eq!(execs.len(), 2);
+
+    assert_eq!(execs[0].status, ExecutionStatus::Overrun);
+    assert_eq!(execs[0].cycle, 0);
+    assert_eq!(execs[0].start_us, 1_000);
+    assert_eq!(execs[0].duration_us, 109_000);
+    assert_eq!(execs[0].log_line_no_start, MINIMAL_CONFIG_LINE_COUNT + 2);
+    assert_eq!(
+        execs[0].log_line_no_end,
+        Some(MINIMAL_CONFIG_LINE_COUNT + 5)
+    );
+
+    assert_eq!(execs[1].status, ExecutionStatus::Normal);
+    assert_eq!(execs[1].cycle, 2);
+    assert_eq!(execs[1].start_us, 151_000);
+    assert_eq!(execs[1].duration_us, 10_000);
+    assert_eq!(execs[1].log_line_no_start, MINIMAL_CONFIG_LINE_COUNT + 8);
+    assert_eq!(
+        execs[1].log_line_no_end,
+        Some(MINIMAL_CONFIG_LINE_COUNT + 9)
+    );
+
+    // Verify exact instant event sequence with no Retransmit event emitted.
+    let events = store
+        .instant_events_by_cid
+        .get(&1)
+        .expect("Events for CID 1 not found");
+    assert_eq!(events.len(), 3);
+    assert_eq!(events[0].event_type, InstantEventType::Overrun);
+    assert_eq!(events[0].cycle, 1);
+    assert_eq!(events[0].time_us, 51_000);
+    assert_eq!(events[1].event_type, InstantEventType::Late);
+    assert_eq!(events[1].cycle, 1);
+    assert_eq!(events[1].time_us, 110_000);
+    assert_eq!(events[2].event_type, InstantEventType::Ready);
+    assert_eq!(events[2].cycle, 1);
+    assert_eq!(events[2].time_us, 111_000);
+    assert_eq!(count_events(events, InstantEventType::Retransmit), 0);
+
+    // Verify active concurrency decrements cleanly on Overrun -> Idle without leaking.
+    let metric_points: Vec<(u64, u32)> = store
+        .metrics
+        .iter()
+        .map(|p| (p.time_us, p.running_count))
+        .collect();
+    assert_eq!(
+        metric_points,
+        vec![(1_000, 1), (110_000, 0), (151_000, 1), (161_000, 0)]
+    );
+
+    // Confirm the in-progress execution was closed prior to finish().
+    assert_eq!(store.summary.stats.clients[0].incomplete_count, 0);
+}
+
 /// Validates Shutdown ABORT parsing during both Starting (pre-origin) and Running phases.
 #[test]
 fn test_parse_abort_shutdown_starting_and_running() {
