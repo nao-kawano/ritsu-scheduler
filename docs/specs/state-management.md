@@ -66,6 +66,7 @@ stateDiagram-v2
 
         Running --> Overrun : detected overrun
         Overrun --> Late : Recv DONE / Send OK
+        Overrun --> Idle : Recv READY / Send LATE
         Idle --> Late : missed READY for next cycle
         Late --> Idle : Recv READY / Send LATE
     }
@@ -89,9 +90,10 @@ Note:
   - Client is Idle.
   - Server is waiting for `READY`.
 - Overrun
-  - Client is Running.
+  - Client is Running (or waiting for a lost `START` response).
   - Server detected an overrun and is waiting for `DONE`.
     - An overrun occurs when the previous execution has not completed by the start of the next cycle.
+    - If `READY` is received while in `Overrun` (e.g., retransmitted after a lost `START` packet), the server transitions to `Idle` and responds with `LATE` so the client can immediately send a new `READY` for the next cycle.
 - Skip
   - Client is Idle.
   - Server skips the run for the current cycle. The Server sends `SKIP` to the client and waits for `READY` again.
