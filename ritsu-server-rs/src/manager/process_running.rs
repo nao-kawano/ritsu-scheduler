@@ -226,33 +226,60 @@ impl ManagerProc for ManagerProcRunning {
                     );
                 }
                 ProcessState::Idle => {
-                    if change.before == ProcessState::Late {
-                        debug!(
-                            "<STAT> CYC:{:012} CID:{:03} MID:{} {:?} -> {:?} (Late)",
-                            context.running_cycle,
-                            change.cid,
-                            c.last_mid,
-                            change.before,
-                            change.after
-                        );
-                        responses.push(
-                            Message::new(
-                                MessageType::Late,
-                                c.last_mid,
+                    match change.before {
+                        ProcessState::Late => {
+                            debug!(
+                                "<STAT> CYC:{:012} CID:{:03} MID:{} {:?} -> {:?} (Late)",
+                                context.running_cycle,
                                 change.cid,
-                                Some(vec![(
-                                    "cycle".to_string(),
-                                    context.running_cycle.to_string(),
-                                )]),
-                            )
-                            .unwrap(),
-                        );
-                    } else {
-                        // already idle or unexpected.
-                        warn!(
-                            "CYC:{:012} CID:{:03} MID:{} ignore READY in {:?}",
-                            context.running_cycle, change.cid, c.last_mid, change.before
-                        );
+                                c.last_mid,
+                                change.before,
+                                change.after
+                            );
+                            responses.push(
+                                Message::new(
+                                    MessageType::Late,
+                                    c.last_mid,
+                                    change.cid,
+                                    Some(vec![(
+                                        "cycle".to_string(),
+                                        context.running_cycle.to_string(),
+                                    )]),
+                                )
+                                .unwrap(),
+                            );
+                        }
+                        ProcessState::Overrun => {
+                            // Do not include "(Retransmit)" here; ritsu-vis log_parser returns early
+                            // on that tag and would leave the in_progress bar and concurrency open.
+                            warn!(
+                                "<STAT> CYC:{:012} CID:{:03} MID:{} {:?} -> {:?} (Late)",
+                                context.running_cycle,
+                                change.cid,
+                                c.last_mid,
+                                change.before,
+                                change.after
+                            );
+                            responses.push(
+                                Message::new(
+                                    MessageType::Late,
+                                    c.last_mid,
+                                    change.cid,
+                                    Some(vec![(
+                                        "cycle".to_string(),
+                                        context.running_cycle.to_string(),
+                                    )]),
+                                )
+                                .unwrap(),
+                            );
+                        }
+                        _ => {
+                            // already idle or unexpected.
+                            warn!(
+                                "CYC:{:012} CID:{:03} MID:{} ignore READY in {:?}",
+                                context.running_cycle, change.cid, c.last_mid, change.before
+                            );
+                        }
                     }
                 }
                 ProcessState::Overrun | ProcessState::Skip | ProcessState::Late => {
@@ -426,6 +453,12 @@ impl ManagerProcRunning {
                 ProcessState::Idle => {
                     if change.before == ProcessState::Running {
                         self.record_success(client);
+                    } else if change.before == ProcessState::Overrun {
+                        // Discard stale start timestamp and count as Late without incrementing overrun_count,
+                        // avoiding uninitialized overrun_time_min (u32::MAX) output in dump_stats.
+                        client.running_start_at = None;
+                        client.stats.late_count += 1;
+                        client.stats.trigger_count += 1;
                     }
                 }
                 ProcessState::Late => {

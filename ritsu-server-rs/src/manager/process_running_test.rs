@@ -449,6 +449,80 @@ fn test_retransmission_handling() {
 }
 
 #[test]
+fn test_overrun_recovery_by_ready_retransmit() {
+    init_test_logger();
+    let proc = ManagerProcRunning;
+    let mut ctx = create_running_context(
+        &[ClientConfig::builder(0, 1)
+            .max_consecutive_faults(3)
+            .build()
+            .unwrap()],
+        true,
+    );
+    proc.enter_state(&mut ctx);
+    // Explicitly enable statistics collection because ServerConfig::default() sets it to 0.
+    ctx.stats.interval_cycle = 10;
+
+    // Cycle 0: CID 0 starts (simulating lost START packet).
+    let r0 = proc.on_cycle_start(&mut ctx, 1).unwrap();
+    assert_eq!(r0.len(), 1);
+    assert_eq!(r0[0].cid, 0);
+    assert_eq!(r0[0].mtype, MessageType::Start);
+    assert_eq!(r0[0].get_extra("cycle"), Some(&"0".to_string()));
+    assert_eq!(ctx.sched.get_process_state(0), Some(ProcessState::Running));
+    assert!(ctx.clients.get(&0).unwrap().running_start_at.is_some());
+
+    // Cycle 1: CID 0 transitions Running -> Overrun.
+    let r1 = proc.on_cycle_start(&mut ctx, 2).unwrap();
+    assert!(r1.is_empty());
+    assert_eq!(ctx.sched.get_process_state(0), Some(ProcessState::Overrun));
+    assert_eq!(ctx.clients.get(&0).unwrap().consecutive_faults, 1);
+    assert!(ctx.clients.get(&0).unwrap().running_start_at.is_some());
+
+    // Retransmitted READY during Overrun returns LATE and resets state to Idle without polluting overrun stats.
+    let r_late = send_ready(&proc, &mut ctx, 0, 1);
+    assert_eq!(r_late.len(), 1);
+    assert_eq!(r_late[0].cid, 0);
+    assert_eq!(r_late[0].mtype, MessageType::Late);
+    assert_eq!(r_late[0].get_extra("cycle"), Some(&"1".to_string()));
+    assert_eq!(ctx.sched.get_process_state(0), Some(ProcessState::Idle));
+
+    let client_after_late = ctx.clients.get(&0).unwrap();
+    assert!(client_after_late.running_start_at.is_none());
+    assert_eq!(client_after_late.stats.late_count, 1);
+    assert_eq!(client_after_late.stats.trigger_count, 1);
+    assert_eq!(client_after_late.stats.overrun_count, 0);
+    assert_eq!(client_after_late.stats.overrun_time_min, u32::MAX);
+    assert_eq!(client_after_late.stats.overrun_time_max, 0);
+    assert_eq!(client_after_late.stats.overrun_time_sum, 0);
+
+    // Fresh READY after LATE transitions Idle -> Ready without immediate response.
+    let r_ready = send_ready(&proc, &mut ctx, 0, 2);
+    assert!(r_ready.is_empty());
+    assert_eq!(ctx.sched.get_process_state(0), Some(ProcessState::Ready));
+
+    // Cycle 2: CID 0 starts cleanly and normal completion resets consecutive_faults.
+    let r2 = proc.on_cycle_start(&mut ctx, 3).unwrap();
+    assert_eq!(r2.len(), 1);
+    assert_eq!(r2[0].cid, 0);
+    assert_eq!(r2[0].mtype, MessageType::Start);
+    assert_eq!(r2[0].get_extra("cycle"), Some(&"2".to_string()));
+    assert_eq!(ctx.sched.get_process_state(0), Some(ProcessState::Running));
+
+    let r_done = send_done(&proc, &mut ctx, 0, 3);
+    assert_eq!(r_done.len(), 1);
+    assert_eq!(r_done[0].cid, 0);
+    assert_eq!(r_done[0].mtype, MessageType::Ok);
+    assert_eq!(ctx.sched.get_process_state(0), Some(ProcessState::Idle));
+
+    let client_after_done = ctx.clients.get(&0).unwrap();
+    assert_eq!(client_after_done.consecutive_faults, 0);
+    assert_eq!(client_after_done.stats.success_count, 1);
+    assert_eq!(client_after_done.stats.trigger_count, 2);
+    assert_eq!(client_after_done.stats.overrun_count, 0);
+}
+
+#[test]
 fn test_pipeline_interleave_start_cycle() {
     init_test_logger();
     let client_configs = vec![
