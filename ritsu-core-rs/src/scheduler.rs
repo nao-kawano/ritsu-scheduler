@@ -104,6 +104,12 @@ impl Scheduler {
     pub fn on_start(&mut self, cid: u16) -> Result<Vec<ProcessStateChange>, String> {
         trace!("on_start CID:{:03}", cid);
         if !self.graph_start.contains(&cid) {
+            if self.entries.contains_key(&cid) {
+                return Err(format!(
+                    "process CID:{:03} is not a start-point process",
+                    cid
+                ));
+            }
             return Err(format!("process CID:{:03} does not exist", cid));
         }
 
@@ -251,8 +257,7 @@ impl Scheduler {
                     changes.push(change);
                 }
                 ProcessState::Ready => {
-                    // maybe retransmission, keep Ready.
-                    entry.set_state(ProcessState::Ready);
+                    // Retransmission preserves Ready without calling set_state.
                     change.after = ProcessState::Ready;
                     changes.push(change);
                 }
@@ -269,12 +274,7 @@ impl Scheduler {
                 }
             };
         }
-        //
-        if changes.len() > 0 {
-            Ok(changes)
-        } else {
-            return Err(format!("process CID:{:03} cannot be ready", cid));
-        }
+        Ok(changes)
     }
 
     pub fn on_done(&mut self, cid: u16) -> Result<Vec<ProcessStateChange>, String> {
@@ -313,7 +313,7 @@ impl Scheduler {
                     skipped = true;
                 }
                 ProcessState::Ready | ProcessState::Skip => {
-                    warn!("CID:{:03} ignore done in {:?}", entry.cid, entry.state);
+                    // Out-of-state DONE returns empty changes and delegates warning to the caller.
                 }
             };
         }
@@ -353,12 +353,7 @@ impl Scheduler {
                 }
             }
         }
-        //
-        if changes.len() > 0 {
-            Ok(changes)
-        } else {
-            return Err(format!("process CID:{:03} cannot be done", cid));
-        }
+        Ok(changes)
     }
 
     // -----

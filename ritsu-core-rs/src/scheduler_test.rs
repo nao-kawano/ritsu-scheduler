@@ -105,6 +105,7 @@ fn test_on_start_normal() {
         assert_eq!(changes.get(0).unwrap().before, ProcessState::Ready);
         assert_eq!(changes.get(0).unwrap().after, ProcessState::Running);
     }
+    assert_eq!(sched.entries.get(&0).unwrap().state, ProcessState::Running);
 
     // send event.
     let result = sched.on_start(1);
@@ -116,16 +117,20 @@ fn test_on_start_normal() {
         assert_eq!(changes.get(0).unwrap().before, ProcessState::Ready);
         assert_eq!(changes.get(0).unwrap().after, ProcessState::Running);
     }
+    assert_eq!(sched.entries.get(&1).unwrap().state, ProcessState::Running);
 
-    // send event. floating process is ignored.
+    // send event. floating process is rejected as non-start-point.
     let result = sched.on_start(10);
     // check result.
     assert!(result.is_err());
+    assert!(result.unwrap_err().contains("is not a start-point process"));
+    assert_eq!(sched.entries.get(&10).unwrap().state, ProcessState::Ready);
 
-    // send event. invalid process is ignored.
+    // send event. unregistered process is rejected as missing.
     let result = sched.on_start(100);
     // check result.
     assert!(result.is_err());
+    assert!(result.unwrap_err().contains("does not exist"));
 
     // --- setup for process 20 start ---
     let _ = sched.on_done(0); // 0 finishes, updates 10's and 11's dependency on 0 -> start 10.
@@ -143,6 +148,7 @@ fn test_on_start_normal() {
         assert_eq!(changes.get(0).unwrap().before, ProcessState::Ready);
         assert_eq!(changes.get(0).unwrap().after, ProcessState::Running);
     }
+    assert_eq!(sched.entries.get(&20).unwrap().state, ProcessState::Running);
 }
 
 #[test]
@@ -169,6 +175,7 @@ fn test_on_ready_normal() {
         assert_eq!(changes.get(0).unwrap().before, ProcessState::Idle);
         assert_eq!(changes.get(0).unwrap().after, ProcessState::Ready);
     }
+    assert_eq!(sched.entries.get(&0).unwrap().state, ProcessState::Ready);
 
     // send event. maybe retransmission.
     let result = sched.on_ready(1);
@@ -180,6 +187,7 @@ fn test_on_ready_normal() {
         assert_eq!(changes.get(0).unwrap().before, ProcessState::Ready);
         assert_eq!(changes.get(0).unwrap().after, ProcessState::Ready);
     }
+    assert_eq!(sched.entries.get(&1).unwrap().state, ProcessState::Ready);
 
     // send event.
     let result = sched.on_ready(10);
@@ -191,6 +199,7 @@ fn test_on_ready_normal() {
         assert_eq!(changes.get(0).unwrap().before, ProcessState::Idle);
         assert_eq!(changes.get(0).unwrap().after, ProcessState::Ready);
     }
+    assert_eq!(sched.entries.get(&10).unwrap().state, ProcessState::Ready);
 
     // send event.
     let result = sched.on_ready(20);
@@ -202,6 +211,7 @@ fn test_on_ready_normal() {
         assert_eq!(changes.get(0).unwrap().before, ProcessState::Idle);
         assert_eq!(changes.get(0).unwrap().after, ProcessState::Ready);
     }
+    assert_eq!(sched.entries.get(&20).unwrap().state, ProcessState::Ready);
 
     // send event. maybe retransmission while Running.
     let result = sched.on_ready(30);
@@ -213,6 +223,7 @@ fn test_on_ready_normal() {
         assert_eq!(changes.get(0).unwrap().before, ProcessState::Running);
         assert_eq!(changes.get(0).unwrap().after, ProcessState::Running);
     }
+    assert_eq!(sched.entries.get(&30).unwrap().state, ProcessState::Running);
 
     // send event. recovery from Overrun transitions back to Idle.
     let result = sched.on_ready(11);
@@ -229,6 +240,7 @@ fn test_on_ready_normal() {
     let result = sched.on_ready(100);
     // check result.
     assert!(result.is_err());
+    assert!(result.unwrap_err().contains("does not exist"));
 }
 
 #[test]
@@ -257,6 +269,8 @@ fn test_on_done_normal() {
         assert_eq!(changes.get(1).unwrap().before, ProcessState::Ready);
         assert_eq!(changes.get(1).unwrap().after, ProcessState::Running);
     }
+    assert_eq!(sched.entries.get(&0).unwrap().state, ProcessState::Idle);
+    assert_eq!(sched.entries.get(&10).unwrap().state, ProcessState::Running);
 
     // send event.
     let result = sched.on_done(0); // retransmission.
@@ -269,6 +283,7 @@ fn test_on_done_normal() {
         assert_eq!(changes.get(0).unwrap().before, ProcessState::Idle);
         assert_eq!(changes.get(0).unwrap().after, ProcessState::Idle);
     }
+    assert_eq!(sched.entries.get(&0).unwrap().state, ProcessState::Idle);
 
     // send event.
     let result = sched.on_done(1);
@@ -283,11 +298,27 @@ fn test_on_done_normal() {
         assert_eq!(changes.get(1).unwrap().before, ProcessState::Ready);
         assert_eq!(changes.get(1).unwrap().after, ProcessState::Running);
     }
+    assert_eq!(sched.entries.get(&1).unwrap().state, ProcessState::Idle);
+    assert_eq!(sched.entries.get(&11).unwrap().state, ProcessState::Running);
 
-    // send event.
+    // send event. out-of-state DONE while Ready returns empty changes.
+    let result = sched.on_done(20);
+    assert!(result.is_ok());
+    assert!(result.unwrap().is_empty());
+    assert_eq!(sched.entries.get(&20).unwrap().state, ProcessState::Ready);
+
+    // send event. out-of-state DONE while Skip returns empty changes.
+    sched.entries.get_mut(&30).unwrap().state = ProcessState::Skip;
+    let result = sched.on_done(30);
+    assert!(result.is_ok());
+    assert!(result.unwrap().is_empty());
+    assert_eq!(sched.entries.get(&30).unwrap().state, ProcessState::Skip);
+
+    // send event. unregistered process returns Err.
     let result = sched.on_done(100);
     // check result.
     assert!(result.is_err());
+    assert!(result.unwrap_err().contains("does not exist"));
 }
 
 #[test]

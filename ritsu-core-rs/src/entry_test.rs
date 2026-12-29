@@ -102,6 +102,20 @@ fn test_set_state() {
     assert!(!entry.set_state(ProcessState::Ready)); // Overrun to Ready is invalid
     assert!(!entry.set_state(ProcessState::Running)); // Overrun to Running is invalid
     assert!(!entry.set_state(ProcessState::Skip)); // Overrun to Skip is invalid
+
+    // Self-transitions are disallowed for all states.
+    for state in [
+        ProcessState::Ready,
+        ProcessState::Running,
+        ProcessState::Overrun,
+        ProcessState::Idle,
+        ProcessState::Skip,
+        ProcessState::Late,
+    ] {
+        entry.state = state;
+        assert!(!entry.set_state(state));
+        assert_eq!(entry.state, state);
+    }
 }
 
 #[test]
