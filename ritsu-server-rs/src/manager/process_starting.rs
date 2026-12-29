@@ -224,10 +224,11 @@ impl ManagerProc for ManagerProcStarting {
         Ok(vec![])
     }
 
-    fn on_client_done(&self, _context: &mut ManagerContext, message: &Message) -> EventResult {
-        trace!(
-            "on_client_done CID:{:03} MID:{} (no-op)",
-            message.cid, message.mid
+    fn on_client_done(&self, context: &mut ManagerContext, message: &Message) -> EventResult {
+        trace!("on_client_done CID:{:03} MID:{}", message.cid, message.mid);
+        warn!(
+            "CYC:{:012} CID:{:03} MID:{} is in Starting, dropped DONE.",
+            context.running_cycle, message.cid, message.mid
         );
         Ok(vec![])
     }

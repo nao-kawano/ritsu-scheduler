@@ -121,8 +121,8 @@ fn test_on_client_join() {
 
     // send event and check no-effect.
     let m = Message::new(MessageType::Join, 0, 0, None).unwrap();
-    let result = proc.on_client_join(&mut ctx, &m);
-    assert_eq!(result.is_err(), true);
+    let result = proc.on_client_join(&mut ctx, &m).unwrap();
+    assert!(result.is_empty());
     assert_eq!(check_context_changed(&ctx), false);
 }
 
@@ -138,8 +138,8 @@ fn test_on_client_ready() {
 
     // send event and check no-effect.
     let m = Message::new(MessageType::Ready, 0, 0, None).unwrap();
-    let result = proc.on_client_ready(&mut ctx, &m);
-    assert_eq!(result.is_err(), true);
+    let result = proc.on_client_ready(&mut ctx, &m).unwrap();
+    assert!(result.is_empty());
     assert_eq!(check_context_changed(&ctx), false);
 }
 
@@ -155,8 +155,8 @@ fn test_on_client_done() {
 
     // send event and check no-effect.
     let m = Message::new(MessageType::Done, 0, 0, None).unwrap();
-    let result = proc.on_client_done(&mut ctx, &m);
-    assert_eq!(result.is_err(), true);
+    let result = proc.on_client_done(&mut ctx, &m).unwrap();
+    assert!(result.is_empty());
     assert_eq!(check_context_changed(&ctx), false);
 }
 

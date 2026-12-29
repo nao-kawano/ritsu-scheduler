@@ -42,16 +42,31 @@ impl ManagerProc for ManagerProcExited {
         return Err("already exited, drop cycle_start".to_string());
     }
 
-    fn on_client_join(&self, _context: &mut ManagerContext, message: &Message) -> EventResult {
-        return Err(format!("already exited, drop {:?}", message));
+    fn on_client_join(&self, context: &mut ManagerContext, message: &Message) -> EventResult {
+        trace!("on_client_join CID:{:03} MID:{}", message.cid, message.mid);
+        warn!(
+            "CYC:{:012} CID:{:03} MID:{} is already exited, dropped JOIN.",
+            context.running_cycle, message.cid, message.mid
+        );
+        Ok(vec![])
     }
 
-    fn on_client_ready(&self, _context: &mut ManagerContext, message: &Message) -> EventResult {
-        return Err(format!("already exited, drop {:?}", message));
+    fn on_client_ready(&self, context: &mut ManagerContext, message: &Message) -> EventResult {
+        trace!("on_client_ready CID:{:03} MID:{}", message.cid, message.mid);
+        warn!(
+            "CYC:{:012} CID:{:03} MID:{} is already exited, dropped READY.",
+            context.running_cycle, message.cid, message.mid
+        );
+        Ok(vec![])
     }
 
-    fn on_client_done(&self, _context: &mut ManagerContext, message: &Message) -> EventResult {
-        return Err(format!("already exited, drop {:?}", message));
+    fn on_client_done(&self, context: &mut ManagerContext, message: &Message) -> EventResult {
+        trace!("on_client_done CID:{:03} MID:{}", message.cid, message.mid);
+        warn!(
+            "CYC:{:012} CID:{:03} MID:{} is already exited, dropped DONE.",
+            context.running_cycle, message.cid, message.mid
+        );
+        Ok(vec![])
     }
 
     fn on_client_exit(&self, context: &mut ManagerContext, message: &Message) -> EventResult {

@@ -173,8 +173,47 @@ fn test_on_client_join() {
 
     // ignore JOIN.
     let m = Message::new(MessageType::Join, 1, 0, None).unwrap();
-    let result = proc.on_client_join(&mut ctx, &m);
-    assert!(result.is_err());
+    let result = proc.on_client_join(&mut ctx, &m).unwrap();
+    assert!(result.is_empty());
+    assert_eq!(ctx.state, ManagerState::Running);
+    assert_eq!(ctx.state_changed, false);
+}
+
+#[test]
+fn test_on_client_done_out_of_state_dropped() {
+    init_test_logger();
+    let proc = ManagerProcRunning;
+    let mut ctx = create_running_context(
+        &[
+            ClientConfig::new(0, 1).unwrap(),
+            ClientConfig::builder(1, 1)
+                .depends(vec![0])
+                .build()
+                .unwrap(),
+        ],
+        true,
+    );
+
+    // DONE while Ready is dropped without changing state.
+    let m_ready = Message::new(MessageType::Done, 1, 0, None).unwrap();
+    let result = proc.on_client_done(&mut ctx, &m_ready).unwrap();
+    assert!(result.is_empty());
+    assert_eq!(ctx.sched.get_process_state(0), Some(ProcessState::Ready));
+    assert_eq!(ctx.state, ManagerState::Running);
+    assert_eq!(ctx.state_changed, false);
+
+    // Advance two cycles so CID 0 enters Overrun and dependent CID 1 enters Skip.
+    let _ = proc.on_cycle_start(&mut ctx, 0).unwrap();
+    let _ = proc.on_cycle_start(&mut ctx, 1).unwrap();
+    assert_eq!(ctx.sched.get_process_state(1), Some(ProcessState::Skip));
+
+    // DONE while Skip is dropped without changing state.
+    let m_skip = Message::new(MessageType::Done, 2, 1, None).unwrap();
+    let result = proc.on_client_done(&mut ctx, &m_skip).unwrap();
+    assert!(result.is_empty());
+    assert_eq!(ctx.sched.get_process_state(1), Some(ProcessState::Skip));
+    assert_eq!(ctx.state, ManagerState::Running);
+    assert_eq!(ctx.state_changed, false);
 }
 
 #[test]

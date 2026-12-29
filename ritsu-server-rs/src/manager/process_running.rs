@@ -165,9 +165,13 @@ impl ManagerProc for ManagerProcRunning {
         Ok(responses)
     }
 
-    fn on_client_join(&self, _context: &mut ManagerContext, message: &Message) -> EventResult {
+    fn on_client_join(&self, context: &mut ManagerContext, message: &Message) -> EventResult {
         trace!("on_client_join CID:{:03} MID:{}", message.cid, message.mid);
-        Err(format!("invalid Join from CID:{:03}", message.cid))
+        warn!(
+            "CYC:{:012} CID:{:03} MID:{} is already running, dropped JOIN.",
+            context.running_cycle, message.cid, message.mid
+        );
+        Ok(vec![])
     }
 
     fn on_client_ready(&self, context: &mut ManagerContext, message: &Message) -> EventResult {
@@ -301,6 +305,20 @@ impl ManagerProc for ManagerProcRunning {
         let Ok(changes) = r else {
             return Err(r.unwrap_err());
         };
+        if changes.is_empty() {
+            if let Some(state) = context.sched.get_process_state(message.cid) {
+                warn!(
+                    "CYC:{:012} CID:{:03} MID:{} is in {:?}, dropped DONE.",
+                    context.running_cycle, message.cid, message.mid, state
+                );
+            } else {
+                warn!(
+                    "CYC:{:012} CID:{:03} MID:{} dropped DONE.",
+                    context.running_cycle, message.cid, message.mid
+                );
+            }
+            return Ok(vec![]);
+        }
 
         self.update_stats(context, &changes);
 
