@@ -120,9 +120,10 @@ fn test_on_client_join() {
     // do nothing.
 
     // send event and check no-effect.
-    let m = Message::new(MessageType::Join, 0, 0, None).unwrap();
+    let m = Message::new(MessageType::Join, 1, 0, None).unwrap();
     let result = proc.on_client_join(&mut ctx, &m).unwrap();
     assert!(result.is_empty());
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 255);
     assert_eq!(check_context_changed(&ctx), false);
 }
 
@@ -137,9 +138,10 @@ fn test_on_client_ready() {
     // do nothing.
 
     // send event and check no-effect.
-    let m = Message::new(MessageType::Ready, 0, 0, None).unwrap();
+    let m = Message::new(MessageType::Ready, 2, 0, None).unwrap();
     let result = proc.on_client_ready(&mut ctx, &m).unwrap();
     assert!(result.is_empty());
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 255);
     assert_eq!(check_context_changed(&ctx), false);
 }
 
@@ -154,9 +156,10 @@ fn test_on_client_done() {
     // do nothing.
 
     // send event and check no-effect.
-    let m = Message::new(MessageType::Done, 0, 0, None).unwrap();
+    let m = Message::new(MessageType::Done, 3, 0, None).unwrap();
     let result = proc.on_client_done(&mut ctx, &m).unwrap();
     assert!(result.is_empty());
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 255);
     assert_eq!(check_context_changed(&ctx), false);
 }
 
@@ -178,6 +181,9 @@ fn test_on_client_exit() {
     assert_eq!(result[0].mid, 7);
     assert_eq!(result[0].cid, 0);
     assert!(result[0].extras.is_empty());
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 7);
+    assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 255);
+    assert_eq!(ctx.clients.get(&2).unwrap().last_mid, 255);
     assert_eq!(check_context_changed(&ctx), false);
 }
 

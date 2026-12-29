@@ -173,6 +173,7 @@ fn test_on_client_join() {
     assert_eq!(ctx.state, ManagerState::Exiting);
     assert!(!ctx.state_changed);
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::None);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 9);
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Active);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Active);
     assert_eq!(ctx.num_active_clients, 2);
@@ -200,6 +201,9 @@ fn test_on_client_join_already_joined_dropped() {
         assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Sync);
         assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Active);
         assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Exiting);
+        assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 9);
+        assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 9);
+        assert_eq!(ctx.clients.get(&2).unwrap().last_mid, 9);
         assert_eq!(ctx.num_active_clients, 3);
     }
 }
@@ -211,16 +215,14 @@ fn test_on_client_ready() {
     let mut ctx = create_context();
     let proc = ManagerProcExiting;
 
-    // setup condition.
-    // do nothing.
-
-    // send event.
-    let m = Message::new(MessageType::Ready, 0, 1, None).unwrap();
+    // send event from active client.
+    let m = Message::new(MessageType::Ready, 1, 1, None).unwrap();
     let result = proc.on_client_ready(&mut ctx, &m).unwrap();
 
     // check result.
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].mtype, MessageType::Error);
+    assert_eq!(result[0].mid, 1);
     assert_eq!(result[0].cid, 1);
     assert_eq!(result[0].get_extra("reason"), Some(&"Shutdown".to_string()));
     assert_eq!(ctx.state, ManagerState::Exiting);
@@ -228,7 +230,50 @@ fn test_on_client_ready() {
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Exiting);
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Exiting);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Active);
+    assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 1);
     assert_eq!(ctx.num_active_clients, 3);
+
+    // Retransmitted READY on fixture Exiting client (CID 0, last_mid=9) resends ERROR and updates last_mid.
+    let m_retx = Message::new(MessageType::Ready, 2, 0, None).unwrap();
+    let result_retx = proc.on_client_ready(&mut ctx, &m_retx).unwrap();
+    assert_eq!(result_retx.len(), 1);
+    assert_eq!(result_retx[0].mtype, MessageType::Error);
+    assert_eq!(result_retx[0].mid, 2);
+    assert_eq!(result_retx[0].cid, 0);
+    assert_eq!(
+        result_retx[0].get_extra("reason"),
+        Some(&"Shutdown".to_string())
+    );
+    assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Exiting);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 2);
+
+    // READY from Sync client transitions to Exiting, returns ERROR, and updates last_mid.
+    ctx.clients.get_mut(&2).unwrap().state = ClientState::Sync;
+    let m_sync = Message::new(MessageType::Ready, 3, 2, None).unwrap();
+    let result_sync = proc.on_client_ready(&mut ctx, &m_sync).unwrap();
+    assert_eq!(result_sync.len(), 1);
+    assert_eq!(result_sync[0].mtype, MessageType::Error);
+    assert_eq!(result_sync[0].mid, 3);
+    assert_eq!(result_sync[0].cid, 2);
+    assert_eq!(
+        result_sync[0].get_extra("reason"),
+        Some(&"Shutdown".to_string())
+    );
+    assert_eq!(ctx.state, ManagerState::Exiting);
+    assert_eq!(ctx.state_changed, false);
+    assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Exiting);
+    assert_eq!(ctx.clients.get(&2).unwrap().last_mid, 3);
+    assert_eq!(ctx.num_active_clients, 3);
+
+    // READY from disconnected client is dropped without modifying last_mid.
+    ctx.clients.get_mut(&2).unwrap().state = ClientState::None;
+    ctx.num_active_clients = 2;
+    let m_disc = Message::new(MessageType::Ready, 4, 2, None).unwrap();
+    let result_disc = proc.on_client_ready(&mut ctx, &m_disc).unwrap();
+    assert!(result_disc.is_empty());
+    assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::None);
+    assert_eq!(ctx.clients.get(&2).unwrap().last_mid, 3);
+    assert_eq!(ctx.num_active_clients, 2);
 }
 
 #[test]
@@ -238,16 +283,14 @@ fn test_on_client_done() {
     let mut ctx = create_context();
     let proc = ManagerProcExiting;
 
-    // setup condition.
-    // do nothing.
-
-    // send event.
-    let m = Message::new(MessageType::Done, 0, 2, None).unwrap();
+    // send event from active client.
+    let m = Message::new(MessageType::Done, 2, 2, None).unwrap();
     let result = proc.on_client_done(&mut ctx, &m).unwrap();
 
     // check result.
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].mtype, MessageType::Ok);
+    assert_eq!(result[0].mid, 2);
     assert_eq!(result[0].cid, 2);
     assert_eq!(result[0].get_extra("reason"), None);
     assert_eq!(ctx.state, ManagerState::Exiting);
@@ -255,7 +298,32 @@ fn test_on_client_done() {
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Exiting);
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Active);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Active); // Should remain Active (Idle on client)
+    assert_eq!(ctx.clients.get(&2).unwrap().last_mid, 2);
     assert_eq!(ctx.num_active_clients, 3);
+
+    // DONE while Exiting is dropped without modifying last_mid.
+    let m_exiting = Message::new(MessageType::Done, 3, 0, None).unwrap();
+    let result_exiting = proc.on_client_done(&mut ctx, &m_exiting).unwrap();
+    assert!(result_exiting.is_empty());
+    assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Exiting);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 9);
+
+    // DONE while Sync is dropped without modifying last_mid.
+    ctx.clients.get_mut(&1).unwrap().state = ClientState::Sync;
+    let m_sync = Message::new(MessageType::Done, 4, 1, None).unwrap();
+    let result_sync = proc.on_client_done(&mut ctx, &m_sync).unwrap();
+    assert!(result_sync.is_empty());
+    assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Sync);
+    assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 9);
+
+    // DONE from disconnected client is dropped without modifying last_mid.
+    ctx.clients.get_mut(&1).unwrap().state = ClientState::None;
+    ctx.num_active_clients = 2;
+    let m_disc = Message::new(MessageType::Done, 5, 1, None).unwrap();
+    let result_disc = proc.on_client_done(&mut ctx, &m_disc).unwrap();
+    assert!(result_disc.is_empty());
+    assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::None);
+    assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 9);
 }
 
 #[test]
@@ -265,23 +333,37 @@ fn test_on_client_exit() {
     let mut ctx = create_context();
     let proc = ManagerProcExiting;
 
-    // setup condition.
-    // do nothing.
-
     // send event.
-    let m = Message::new(MessageType::Exit, 0, 0, None).unwrap();
+    let m = Message::new(MessageType::Exit, 3, 0, None).unwrap();
     let result = proc.on_client_exit(&mut ctx, &m).unwrap();
 
     // check result.
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].mtype, MessageType::Ok);
+    assert_eq!(result[0].mid, 3);
     assert_eq!(result[0].cid, 0);
     assert_eq!(ctx.state, ManagerState::Exiting);
     assert_eq!(ctx.state_changed, false);
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::None);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 3);
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Active);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Active);
     assert_eq!(ctx.num_active_clients, 2);
+
+    // Retransmitted EXIT on fixture None client (CID 2, last_mid=9) updates last_mid and echoes Ok.
+    ctx.clients.get_mut(&2).unwrap().state = ClientState::None;
+    ctx.num_active_clients = 1;
+    let m_retx = Message::new(MessageType::Exit, 4, 2, None).unwrap();
+    let result_retx = proc.on_client_exit(&mut ctx, &m_retx).unwrap();
+    assert_eq!(result_retx.len(), 1);
+    assert_eq!(result_retx[0].mtype, MessageType::Ok);
+    assert_eq!(result_retx[0].mid, 4);
+    assert_eq!(result_retx[0].cid, 2);
+    assert_eq!(ctx.state, ManagerState::Exiting);
+    assert_eq!(ctx.state_changed, false);
+    assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::None);
+    assert_eq!(ctx.clients.get(&2).unwrap().last_mid, 4);
+    assert_eq!(ctx.num_active_clients, 1);
 }
 
 #[test]
@@ -292,17 +374,19 @@ fn test_on_client_exit_active_client() {
     let proc = ManagerProcExiting;
 
     // send event from an Active client (autonomous exit).
-    let m = Message::new(MessageType::Exit, 0, 1, None).unwrap();
+    let m = Message::new(MessageType::Exit, 6, 1, None).unwrap();
     let result = proc.on_client_exit(&mut ctx, &m).unwrap();
 
     // check result.
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].mtype, MessageType::Ok);
+    assert_eq!(result[0].mid, 6);
     assert_eq!(result[0].cid, 1);
     assert_eq!(ctx.state, ManagerState::Exiting);
     assert_eq!(ctx.state_changed, false);
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Exiting);
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::None);
+    assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 6);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Active);
     assert_eq!(ctx.num_active_clients, 2);
 }
@@ -321,16 +405,18 @@ fn test_on_client_exit_all() {
     ctx.num_active_clients = 1;
 
     // send event.
-    let m = Message::new(MessageType::Exit, 0, 0, None).unwrap();
+    let m = Message::new(MessageType::Exit, 7, 0, None).unwrap();
     let result = proc.on_client_exit(&mut ctx, &m).unwrap();
 
     // check result.
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].mtype, MessageType::Ok);
+    assert_eq!(result[0].mid, 7);
     assert_eq!(result[0].cid, 0);
     assert_eq!(ctx.state, ManagerState::Exited);
     assert_eq!(ctx.state_changed, true);
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::None);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 7);
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::None);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::None);
     assert_eq!(ctx.num_active_clients, 0);

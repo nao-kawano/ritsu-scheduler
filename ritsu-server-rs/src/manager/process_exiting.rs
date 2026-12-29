@@ -118,53 +118,75 @@ impl ManagerProc for ManagerProcExiting {
         let mut responses: Vec<Message> = Vec::new();
         // update client state.
         if let Some(client) = context.clients.get_mut(&message.cid) {
-            if client.state != ClientState::None {
-                debug!(
-                    "<STAT> CYC:{:012} CID:{:03} MID:{} READY (Exiting)",
-                    context.running_cycle, message.cid, message.mid
-                );
-                client.set_client_state(ClientState::Exiting, context.running_cycle);
-                responses.push(
-                    Message::new(
-                        MessageType::Error,
-                        client.last_mid,
-                        message.cid,
-                        context.exit_reason.clone(),
-                    )
-                    .unwrap(),
-                );
-            } else {
-                warn!(
-                    "CYC:{:012} CID:{:03} MID:{} is disconnected, dropped READY.",
-                    context.running_cycle, message.cid, message.mid
-                );
+            match client.state {
+                ClientState::Sync | ClientState::Active => {
+                    client.last_mid = message.mid;
+                    debug!(
+                        "<STAT> CYC:{:012} CID:{:03} MID:{} READY (Exiting)",
+                        context.running_cycle, message.cid, client.last_mid
+                    );
+                    client.set_client_state(ClientState::Exiting, context.running_cycle);
+                    responses.push(
+                        Message::new(
+                            MessageType::Error,
+                            client.last_mid,
+                            message.cid,
+                            context.exit_reason.clone(),
+                        )
+                        .unwrap(),
+                    );
+                }
+                ClientState::Exiting => {
+                    // Retransmitted READY (e.g., lost ERROR packet); resend ERROR without redundant state change.
+                    client.last_mid = message.mid;
+                    warn!(
+                        "<STAT> CYC:{:012} CID:{:03} MID:{} READY (Retransmit)",
+                        context.running_cycle, message.cid, client.last_mid
+                    );
+                    responses.push(
+                        Message::new(
+                            MessageType::Error,
+                            client.last_mid,
+                            message.cid,
+                            context.exit_reason.clone(),
+                        )
+                        .unwrap(),
+                    );
+                }
+                ClientState::None => {
+                    warn!(
+                        "CYC:{:012} CID:{:03} MID:{} is disconnected, dropped READY.",
+                        context.running_cycle, message.cid, message.mid
+                    );
+                }
             }
         }
         Ok(responses)
     }
 
     fn on_client_done(&self, context: &mut ManagerContext, message: &Message) -> EventResult {
-        trace!(
-            "on_client_done CID:{:03} MID:{} (no-op)",
-            message.cid, message.mid
-        );
+        trace!("on_client_done CID:{:03} MID:{}", message.cid, message.mid);
         let mut responses: Vec<Message> = Vec::new();
         // update client state.
         if let Some(client) = context.clients.get_mut(&message.cid) {
-            if client.state != ClientState::None {
-                debug!(
-                    "<STAT> CYC:{:012} CID:{:03} MID:{} DONE (Exiting)",
-                    context.running_cycle, message.cid, message.mid
-                );
-                // Always return OK for DONE. Return ERROR on the next READY.
-                responses.push(
-                    Message::new(MessageType::Ok, client.last_mid, message.cid, None).unwrap(),
-                );
-            } else {
-                warn!(
-                    "CYC:{:012} CID:{:03} MID:{} is disconnected, dropped DONE.",
-                    context.running_cycle, message.cid, message.mid
-                );
+            match client.state {
+                ClientState::Active => {
+                    client.last_mid = message.mid;
+                    debug!(
+                        "<STAT> CYC:{:012} CID:{:03} MID:{} DONE (Exiting)",
+                        context.running_cycle, message.cid, client.last_mid
+                    );
+                    // Always return OK for DONE from an Active client. Return ERROR on the next READY.
+                    responses.push(
+                        Message::new(MessageType::Ok, client.last_mid, message.cid, None).unwrap(),
+                    );
+                }
+                ClientState::None | ClientState::Sync | ClientState::Exiting => {
+                    warn!(
+                        "CYC:{:012} CID:{:03} MID:{} is in {:?}, dropped DONE.",
+                        context.running_cycle, message.cid, message.mid, client.state
+                    );
+                }
             }
         }
         Ok(responses)
@@ -178,18 +200,20 @@ impl ManagerProc for ManagerProcExiting {
             match client.state {
                 ClientState::None => {
                     // maybe retransmission.
+                    client.last_mid = message.mid;
                     warn!(
                         "<STAT> CYC:{:012} CID:{:03} MID:{} EXIT (Retransmit)",
-                        context.running_cycle, message.cid, message.mid
+                        context.running_cycle, message.cid, client.last_mid
                     );
                     responses.push(
                         Message::new(MessageType::Ok, client.last_mid, message.cid, None).unwrap(),
                     );
                 }
                 ClientState::Exiting | ClientState::Active | ClientState::Sync => {
+                    client.last_mid = message.mid;
                     debug!(
                         "<STAT> CYC:{:012} CID:{:03} MID:{} EXIT",
-                        context.running_cycle, message.cid, message.mid
+                        context.running_cycle, message.cid, client.last_mid
                     );
                     client.set_client_state(ClientState::None, context.running_cycle);
                     context.num_active_clients -= 1;

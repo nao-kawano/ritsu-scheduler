@@ -175,6 +175,7 @@ fn test_on_client_join() {
     let m = Message::new(MessageType::Join, 1, 0, None).unwrap();
     let result = proc.on_client_join(&mut ctx, &m).unwrap();
     assert!(result.is_empty());
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 9);
     assert_eq!(ctx.state, ManagerState::Running);
     assert_eq!(ctx.state_changed, false);
 }
@@ -194,11 +195,12 @@ fn test_on_client_done_out_of_state_dropped() {
         true,
     );
 
-    // DONE while Ready is dropped without changing state.
+    // DONE while Ready is dropped without changing state or last_mid.
     let m_ready = Message::new(MessageType::Done, 1, 0, None).unwrap();
     let result = proc.on_client_done(&mut ctx, &m_ready).unwrap();
     assert!(result.is_empty());
     assert_eq!(ctx.sched.get_process_state(0), Some(ProcessState::Ready));
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 9);
     assert_eq!(ctx.state, ManagerState::Running);
     assert_eq!(ctx.state_changed, false);
 
@@ -207,11 +209,12 @@ fn test_on_client_done_out_of_state_dropped() {
     let _ = proc.on_cycle_start(&mut ctx, 1).unwrap();
     assert_eq!(ctx.sched.get_process_state(1), Some(ProcessState::Skip));
 
-    // DONE while Skip is dropped without changing state.
+    // DONE while Skip is dropped without changing state or last_mid.
     let m_skip = Message::new(MessageType::Done, 2, 1, None).unwrap();
     let result = proc.on_client_done(&mut ctx, &m_skip).unwrap();
     assert!(result.is_empty());
     assert_eq!(ctx.sched.get_process_state(1), Some(ProcessState::Skip));
+    assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 9);
     assert_eq!(ctx.state, ManagerState::Running);
     assert_eq!(ctx.state_changed, false);
 }
@@ -240,7 +243,9 @@ fn test_on_client_exit() {
     let rmap: HashMap<u16, &Message> = result.iter().map(|m| (m.cid, m)).collect();
     assert_eq!(result.len(), 4);
     assert_eq!(rmap.get(&0).unwrap().mtype, MessageType::Ok);
+    assert_eq!(rmap.get(&0).unwrap().mid, 5);
     assert_eq!(rmap.get(&1).unwrap().mtype, MessageType::Error);
+    assert_eq!(rmap.get(&1).unwrap().mid, 9);
     assert_eq!(
         rmap.get(&1).unwrap().get_extra("reason"),
         Some(&"ClientExit".to_string())
@@ -250,7 +255,9 @@ fn test_on_client_exit() {
         Some(&"000".to_string())
     );
     assert_eq!(rmap.get(&2).unwrap().mtype, MessageType::Error);
+    assert_eq!(rmap.get(&2).unwrap().mid, 9);
     assert_eq!(rmap.get(&3).unwrap().mtype, MessageType::Error);
+    assert_eq!(rmap.get(&3).unwrap().mid, 9);
     // Manager state change to Exiting.
     assert_eq!(ctx.state, ManagerState::Exiting);
     assert_eq!(ctx.state_changed, true);
@@ -258,6 +265,10 @@ fn test_on_client_exit() {
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Exiting);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Exiting);
     assert_eq!(ctx.clients.get(&3).unwrap().state, ClientState::Exiting);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 5);
+    assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 9);
+    assert_eq!(ctx.clients.get(&2).unwrap().last_mid, 9);
+    assert_eq!(ctx.clients.get(&3).unwrap().last_mid, 9);
     assert_eq!(ctx.num_active_clients, 3);
 }
 
@@ -322,21 +333,28 @@ fn test_normal_cycle_flow() {
     );
 
     // CID 0 sends DONE -> CID 1 should start immediately (Floating).
+    // Only sender CID 0's last_mid updates; dependent CID 1 retains its own last_mid.
     let result = send_done(&proc, &mut ctx, 0, 1);
     let rmap: HashMap<u16, &Message> = result.iter().map(|m| (m.cid, m)).collect();
     assert_eq!(result.len(), 2);
     assert_eq!(rmap.get(&0).unwrap().mtype, MessageType::Ok); // Ack for 0
+    assert_eq!(rmap.get(&0).unwrap().mid, 1);
     assert_eq!(rmap.get(&1).unwrap().mtype, MessageType::Start); // Start for 1
+    assert_eq!(rmap.get(&1).unwrap().mid, 9);
     assert_eq!(
         rmap.get(&1).unwrap().get_extra("cycle"),
         Some(&"0".to_string())
     );
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 1);
+    assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 9);
 
     // CID 1 sends DONE -> CID 2 is Ready but waits for Offset 1 (Non-Floating).
     let result = send_done(&proc, &mut ctx, 1, 5);
     let rmap: HashMap<u16, &Message> = result.iter().map(|m| (m.cid, m)).collect();
     assert_eq!(result.len(), 1);
     assert_eq!(rmap.get(&1).unwrap().mtype, MessageType::Ok); // Ack for 1
+    assert_eq!(rmap.get(&1).unwrap().mid, 5);
+    assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 5);
 
     // --- Cycle 1 ---
     // CID 2 (dependency met) and CID 3 (root) should start.
@@ -379,16 +397,20 @@ fn test_client_ready_late() {
     // CID 1 sends READY again.
     let result = send_ready(&proc, &mut ctx, 1, 1);
     assert_eq!(result.len(), 0);
+    assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 1);
 
     // Late Ready arrives from CID 0.
     let result = send_ready(&proc, &mut ctx, 0, 1);
     let rmap: HashMap<u16, &Message> = result.iter().map(|m| (m.cid, m)).collect();
     assert_eq!(result.len(), 1);
     assert_eq!(rmap.get(&0).unwrap().mtype, MessageType::Late);
+    assert_eq!(rmap.get(&0).unwrap().mid, 1);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 1);
 
     // Retry Ready arrives from CID 0.
     let result = send_ready(&proc, &mut ctx, 0, 2);
     assert_eq!(result.len(), 0);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 2);
 
     // --- Cycle 1 ---
     // CID 2 is autonomously skipped (since 1 was skipped).
@@ -474,17 +496,22 @@ fn test_retransmission_handling() {
     let rmap: HashMap<u16, &Message> = result.iter().map(|m| (m.cid, m)).collect();
     assert_eq!(result.len(), 1);
     assert_eq!(rmap.get(&0).unwrap().mtype, MessageType::Start); // Should allow to continue.
+    assert_eq!(rmap.get(&0).unwrap().mid, 1);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 1);
     assert_eq!(
         rmap.get(&0).unwrap().get_extra("cycle"),
         Some(&"0".to_string())
     );
 
-    // Done retransmission while Idle.
+    // Done retransmission while Idle uses the same MID.
     let _ = send_done(&proc, &mut ctx, 0, 2); // CID 0 becomes Idle.
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 2);
     let result = send_done(&proc, &mut ctx, 0, 2);
     let rmap: HashMap<u16, &Message> = result.iter().map(|m| (m.cid, m)).collect();
     assert_eq!(result.len(), 1);
     assert_eq!(rmap.get(&0).unwrap().mtype, MessageType::Ok); // Ack for retransmission.
+    assert_eq!(rmap.get(&0).unwrap().mid, 2);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 2);
 }
 
 #[test]
@@ -522,11 +549,13 @@ fn test_overrun_recovery_by_ready_retransmit() {
     let r_late = send_ready(&proc, &mut ctx, 0, 1);
     assert_eq!(r_late.len(), 1);
     assert_eq!(r_late[0].cid, 0);
+    assert_eq!(r_late[0].mid, 1);
     assert_eq!(r_late[0].mtype, MessageType::Late);
     assert_eq!(r_late[0].get_extra("cycle"), Some(&"1".to_string()));
     assert_eq!(ctx.sched.get_process_state(0), Some(ProcessState::Idle));
 
     let client_after_late = ctx.clients.get(&0).unwrap();
+    assert_eq!(client_after_late.last_mid, 1);
     assert!(client_after_late.running_start_at.is_none());
     assert_eq!(client_after_late.stats.late_count, 1);
     assert_eq!(client_after_late.stats.trigger_count, 1);
@@ -539,11 +568,13 @@ fn test_overrun_recovery_by_ready_retransmit() {
     let r_ready = send_ready(&proc, &mut ctx, 0, 2);
     assert!(r_ready.is_empty());
     assert_eq!(ctx.sched.get_process_state(0), Some(ProcessState::Ready));
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 2);
 
     // Cycle 2: CID 0 starts cleanly and normal completion resets consecutive_faults.
     let r2 = proc.on_cycle_start(&mut ctx, 3).unwrap();
     assert_eq!(r2.len(), 1);
     assert_eq!(r2[0].cid, 0);
+    assert_eq!(r2[0].mid, 2);
     assert_eq!(r2[0].mtype, MessageType::Start);
     assert_eq!(r2[0].get_extra("cycle"), Some(&"2".to_string()));
     assert_eq!(ctx.sched.get_process_state(0), Some(ProcessState::Running));
@@ -551,10 +582,12 @@ fn test_overrun_recovery_by_ready_retransmit() {
     let r_done = send_done(&proc, &mut ctx, 0, 3);
     assert_eq!(r_done.len(), 1);
     assert_eq!(r_done[0].cid, 0);
+    assert_eq!(r_done[0].mid, 3);
     assert_eq!(r_done[0].mtype, MessageType::Ok);
     assert_eq!(ctx.sched.get_process_state(0), Some(ProcessState::Idle));
 
     let client_after_done = ctx.clients.get(&0).unwrap();
+    assert_eq!(client_after_done.last_mid, 3);
     assert_eq!(client_after_done.consecutive_faults, 0);
     assert_eq!(client_after_done.stats.success_count, 1);
     assert_eq!(client_after_done.stats.trigger_count, 2);

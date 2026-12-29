@@ -182,6 +182,9 @@ impl ManagerProc for ManagerProcRunning {
         let Ok(changes) = r else {
             return Err(r.unwrap_err());
         };
+        if let Some(client) = context.clients.get_mut(&message.cid) {
+            client.last_mid = message.mid;
+        }
 
         self.update_stats(context, &changes);
 
@@ -318,6 +321,9 @@ impl ManagerProc for ManagerProcRunning {
                 );
             }
             return Ok(vec![]);
+        }
+        if let Some(client) = context.clients.get_mut(&message.cid) {
+            client.last_mid = message.mid;
         }
 
         self.update_stats(context, &changes);

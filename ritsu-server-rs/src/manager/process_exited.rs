@@ -70,13 +70,17 @@ impl ManagerProc for ManagerProcExited {
     }
 
     fn on_client_exit(&self, context: &mut ManagerContext, message: &Message) -> EventResult {
-        warn!(
-            "<STAT> CYC:{:012} CID:{:03} MID:{} None -> None (Retransmit)",
-            context.running_cycle, message.cid, message.mid
-        );
-        return Ok(vec![
-            Message::new(MessageType::Ok, message.mid, message.cid, None).unwrap(),
-        ]);
+        let mut responses: Vec<Message> = Vec::new();
+        if let Some(client) = context.clients.get_mut(&message.cid) {
+            client.last_mid = message.mid;
+            warn!(
+                "<STAT> CYC:{:012} CID:{:03} MID:{} None -> None (Retransmit)",
+                context.running_cycle, message.cid, client.last_mid
+            );
+            responses
+                .push(Message::new(MessageType::Ok, client.last_mid, message.cid, None).unwrap());
+        }
+        Ok(responses)
     }
 
     fn on_shutdown(&self, _context: &mut ManagerContext) -> EventResult {

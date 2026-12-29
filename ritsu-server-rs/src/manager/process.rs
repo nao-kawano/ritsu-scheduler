@@ -50,19 +50,21 @@ pub trait ManagerProc {
         let Some(client) = context.clients.get_mut(&message.cid) else {
             return Err(format!("client {:03} does not exist", message.cid));
         };
+
+        // send ok to trigger client.
+        client.last_mid = message.mid;
         if client.state == ClientState::None {
             warn!(
                 "<STAT> CYC:{:012} CID:{:03} MID:{} EXIT (Retransmit)",
-                context.running_cycle, message.cid, message.mid
+                context.running_cycle, message.cid, client.last_mid
             );
             return Ok(vec![
-                Message::new(MessageType::Ok, message.mid, message.cid, None).unwrap(),
+                Message::new(MessageType::Ok, client.last_mid, message.cid, None).unwrap(),
             ]);
         }
-        // send ok to trigger client.
         debug!(
             "<STAT> CYC:{:012} CID:{:03} MID:{} EXIT",
-            context.running_cycle, message.cid, message.mid
+            context.running_cycle, message.cid, client.last_mid
         );
         let mut responses: Vec<Message> = Vec::new();
         client.set_client_state(ClientState::None, context.running_cycle);
@@ -71,7 +73,7 @@ pub trait ManagerProc {
             ("reason".to_string(), "ClientExit".to_string()),
             ("cid".to_string(), format!("{:03}", message.cid)),
         ]);
-        responses.push(Message::new(MessageType::Ok, message.mid, message.cid, None).unwrap());
+        responses.push(Message::new(MessageType::Ok, client.last_mid, message.cid, None).unwrap());
         // send exit to ready clients.
         self.going_to_exit(context, &mut responses);
         //

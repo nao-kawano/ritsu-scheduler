@@ -82,7 +82,7 @@ impl Default for ClientStats {
 pub struct ClientInfo {
     pub config: ClientConfig,
     pub state: ClientState,
-    pub last_mid: u8,
+    pub last_mid: u8, // Last accepted message ID from this client.
     pub stats: ClientStats,
     pub running_start_at: Option<time::Instant>,
     pub consecutive_faults: u8,

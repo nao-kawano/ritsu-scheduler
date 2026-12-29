@@ -199,7 +199,7 @@ fn test_on_client_join() {
     // send event.
     let m = Message::new(
         MessageType::Join,
-        0,
+        1,
         1,
         Some(vec![(
             "version".to_string(),
@@ -212,6 +212,7 @@ fn test_on_client_join() {
     // check result.
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].mtype, MessageType::Joined);
+    assert_eq!(result[0].mid, 1);
     assert_eq!(
         result[0].get_extra("version"),
         Some(&ritsu_message::PROTOCOL_VERSION.to_string())
@@ -222,12 +223,33 @@ fn test_on_client_join() {
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Sync);
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Sync);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::None);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 9);
+    assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 1);
+    assert_eq!(ctx.clients.get(&2).unwrap().last_mid, 9);
     assert_eq!(ctx.num_active_clients, 2);
 
-    // send event.
+    // send event (retransmit while Sync updates last_mid).
     let m = Message::new(
         MessageType::Join,
+        2,
         0,
+        Some(vec![(
+            "version".to_string(),
+            ritsu_message::PROTOCOL_VERSION.to_string(),
+        )]),
+    )
+    .unwrap();
+    let result = proc.on_client_join(&mut ctx, &m).unwrap();
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].mtype, MessageType::Joined);
+    assert_eq!(result[0].mid, 2);
+    assert_eq!(result[0].cid, 0);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 2);
+
+    // send event (CID 2 joins).
+    let m = Message::new(
+        MessageType::Join,
+        3,
         2,
         Some(vec![(
             "version".to_string(),
@@ -240,6 +262,7 @@ fn test_on_client_join() {
     // check result.
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].mtype, MessageType::Joined);
+    assert_eq!(result[0].mid, 3);
     assert_eq!(
         result[0].get_extra("version"),
         Some(&ritsu_message::PROTOCOL_VERSION.to_string())
@@ -250,7 +273,25 @@ fn test_on_client_join() {
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Sync);
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Sync);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Sync);
+    assert_eq!(ctx.clients.get(&2).unwrap().last_mid, 3);
     assert_eq!(ctx.num_active_clients, 3);
+
+    // Duplicate JOIN while Active is dropped without modifying last_mid.
+    ctx.clients.get_mut(&1).unwrap().state = ClientState::Active;
+    let m = Message::new(
+        MessageType::Join,
+        8,
+        1,
+        Some(vec![(
+            "version".to_string(),
+            ritsu_message::PROTOCOL_VERSION.to_string(),
+        )]),
+    )
+    .unwrap();
+    let result = proc.on_client_join(&mut ctx, &m).unwrap();
+    assert!(result.is_empty());
+    assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Active);
+    assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 1);
 }
 
 #[test]
@@ -267,7 +308,7 @@ fn test_on_client_join_incompatible_version() {
     // send event.
     let m = Message::new(
         MessageType::Join,
-        0,
+        4,
         0,
         Some(vec![("version".to_string(), "999".to_string())]),
     )
@@ -277,6 +318,7 @@ fn test_on_client_join_incompatible_version() {
     // check result.
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].mtype, MessageType::Error);
+    assert_eq!(result[0].mid, 4);
     assert_eq!(
         result[0].get_extra("reason"),
         Some(&"IncompatibleVersion".to_string())
@@ -284,6 +326,7 @@ fn test_on_client_join_incompatible_version() {
     assert_eq!(result[0].cid, 0);
     assert_eq!(ctx.state, ManagerState::Starting);
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::None);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 9);
     assert_eq!(ctx.num_active_clients, 0);
 }
 
@@ -299,12 +342,13 @@ fn test_on_client_join_missing_version() {
     ctx.num_active_clients = 0;
 
     // send event.
-    let m = Message::new(MessageType::Join, 0, 0, None).unwrap();
+    let m = Message::new(MessageType::Join, 5, 0, None).unwrap();
     let result = proc.on_client_join(&mut ctx, &m).unwrap();
 
     // check result.
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].mtype, MessageType::Error);
+    assert_eq!(result[0].mid, 5);
     assert_eq!(
         result[0].get_extra("reason"),
         Some(&"IncompatibleVersion".to_string())
@@ -312,6 +356,7 @@ fn test_on_client_join_missing_version() {
     assert_eq!(result[0].cid, 0);
     assert_eq!(ctx.state, ManagerState::Starting);
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::None);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 9);
     assert_eq!(ctx.num_active_clients, 0);
 }
 
@@ -325,11 +370,27 @@ fn test_on_client_ready() {
     // setup condition.
     ctx.clients.get_mut(&0).unwrap().state = ClientState::Sync;
     ctx.clients.get_mut(&1).unwrap().state = ClientState::Active;
+    ctx.clients.get_mut(&2).unwrap().state = ClientState::None;
+    ctx.num_active_clients = 2;
+
+    // READY while None is dropped without modifying last_mid.
+    let m = Message::new(MessageType::Ready, 4, 2, None).unwrap();
+    let result = proc.on_client_ready(&mut ctx, &m).unwrap();
+    assert!(result.is_empty());
+    assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::None);
+    assert_eq!(ctx.clients.get(&2).unwrap().last_mid, 9);
+
+    // READY retransmit while Active updates last_mid.
+    let m = Message::new(MessageType::Ready, 6, 1, None).unwrap();
+    let result = proc.on_client_ready(&mut ctx, &m).unwrap();
+    assert!(result.is_empty());
+    assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Active);
+    assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 6);
+
+    // send event (CID 0 Sync -> Active).
     ctx.clients.get_mut(&2).unwrap().state = ClientState::Sync;
     ctx.num_active_clients = 3;
-
-    // send event.
-    let m = Message::new(MessageType::Ready, 0, 0, None).unwrap();
+    let m = Message::new(MessageType::Ready, 7, 0, None).unwrap();
     let result = proc.on_client_ready(&mut ctx, &m).unwrap();
 
     // check result.
@@ -339,10 +400,13 @@ fn test_on_client_ready() {
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Active);
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Active);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Sync);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 7);
+    assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 6);
+    assert_eq!(ctx.clients.get(&2).unwrap().last_mid, 9);
     assert_eq!(ctx.num_active_clients, 3);
 
-    // send event.
-    let m = Message::new(MessageType::Ready, 0, 2, None).unwrap();
+    // send event (CID 2 Sync -> Active, triggers Running).
+    let m = Message::new(MessageType::Ready, 8, 2, None).unwrap();
     let result = proc.on_client_ready(&mut ctx, &m).unwrap();
 
     // check result.
@@ -352,6 +416,7 @@ fn test_on_client_ready() {
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Active);
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Active);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Active);
+    assert_eq!(ctx.clients.get(&2).unwrap().last_mid, 8);
     assert_eq!(ctx.num_active_clients, 3);
 }
 
@@ -369,7 +434,7 @@ fn test_on_client_done() {
     ctx.num_active_clients = 3;
 
     // send event.
-    let m = Message::new(MessageType::Done, 0, 0, None).unwrap();
+    let m = Message::new(MessageType::Done, 1, 0, None).unwrap();
     let result = proc.on_client_done(&mut ctx, &m).unwrap();
 
     // check result.
@@ -379,10 +444,11 @@ fn test_on_client_done() {
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Sync);
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Active);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Sync);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 9);
     assert_eq!(ctx.num_active_clients, 3);
 
     // send event.
-    let m = Message::new(MessageType::Done, 0, 2, None).unwrap();
+    let m = Message::new(MessageType::Done, 2, 2, None).unwrap();
     let result = proc.on_client_done(&mut ctx, &m).unwrap();
 
     // check result.
@@ -392,6 +458,7 @@ fn test_on_client_done() {
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Sync);
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Active);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Sync);
+    assert_eq!(ctx.clients.get(&2).unwrap().last_mid, 9);
     assert_eq!(ctx.num_active_clients, 3);
 }
 
@@ -405,20 +472,37 @@ fn test_on_client_exit() {
     // setup condition.
     ctx.clients.get_mut(&0).unwrap().state = ClientState::Sync;
     ctx.clients.get_mut(&1).unwrap().state = ClientState::Sync;
-    ctx.clients.get_mut(&2).unwrap().state = ClientState::Sync;
-    ctx.num_active_clients = 3;
-    let m = Message::new(MessageType::Ready, 0, 1, None).unwrap();
+    ctx.clients.get_mut(&2).unwrap().state = ClientState::None;
+    ctx.num_active_clients = 2;
+    let m = Message::new(MessageType::Ready, 4, 1, None).unwrap();
     let _ = proc.on_client_ready(&mut ctx, &m).unwrap();
 
-    // send event.
-    let m = Message::new(MessageType::Exit, 0, 0, None).unwrap();
+    // Retransmitted EXIT on fixture None client (CID 2, last_mid=9) updates last_mid and echoes Ok.
+    let m_retx = Message::new(MessageType::Exit, 2, 2, None).unwrap();
+    let result_retx = proc.on_client_exit(&mut ctx, &m_retx).unwrap();
+    assert_eq!(result_retx.len(), 1);
+    assert_eq!(result_retx[0].mtype, MessageType::Ok);
+    assert_eq!(result_retx[0].mid, 2);
+    assert_eq!(result_retx[0].cid, 2);
+    assert_eq!(ctx.state, ManagerState::Starting);
+    assert_eq!(ctx.state_changed, false);
+    assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::None);
+    assert_eq!(ctx.clients.get(&2).unwrap().last_mid, 2);
+    assert_eq!(ctx.num_active_clients, 2);
+
+    // send event (CID 0 exits while CID 1 is Ready and CID 2 is Sync).
+    ctx.clients.get_mut(&2).unwrap().state = ClientState::Sync;
+    ctx.num_active_clients = 3;
+    let m = Message::new(MessageType::Exit, 5, 0, None).unwrap();
     let result = proc.on_client_exit(&mut ctx, &m).unwrap();
 
     // check result.
     assert_eq!(result.len(), 2);
     assert_eq!(result[0].mtype, MessageType::Ok);
+    assert_eq!(result[0].mid, 5);
     assert_eq!(result[0].cid, 0);
     assert_eq!(result[1].mtype, MessageType::Error);
+    assert_eq!(result[1].mid, 4);
     assert_eq!(
         result[1].get_extra("reason"),
         Some(&"ClientExit".to_string())
@@ -430,6 +514,9 @@ fn test_on_client_exit() {
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::None);
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Exiting);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Sync);
+    assert_eq!(ctx.clients.get(&0).unwrap().last_mid, 5);
+    assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 4);
+    assert_eq!(ctx.clients.get(&2).unwrap().last_mid, 2);
     assert_eq!(ctx.num_active_clients, 2);
 }
 
@@ -471,7 +558,7 @@ fn test_on_shutdown() {
     ctx.clients.get_mut(&1).unwrap().state = ClientState::Sync;
     ctx.clients.get_mut(&2).unwrap().state = ClientState::Sync;
     ctx.num_active_clients = 3;
-    let m = Message::new(MessageType::Ready, 0, 1, None).unwrap();
+    let m = Message::new(MessageType::Ready, 3, 1, None).unwrap();
     let _ = proc.on_client_ready(&mut ctx, &m).unwrap();
 
     // send event.
@@ -480,6 +567,7 @@ fn test_on_shutdown() {
     // check result.
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].mtype, MessageType::Error);
+    assert_eq!(result[0].mid, 3);
     assert_eq!(result[0].get_extra("reason"), Some(&"Shutdown".to_string()));
     assert_eq!(result[0].cid, 1);
     assert_eq!(ctx.state, ManagerState::Exiting);
@@ -487,5 +575,6 @@ fn test_on_shutdown() {
     assert_eq!(ctx.clients.get(&0).unwrap().state, ClientState::Sync);
     assert_eq!(ctx.clients.get(&1).unwrap().state, ClientState::Exiting);
     assert_eq!(ctx.clients.get(&2).unwrap().state, ClientState::Sync);
+    assert_eq!(ctx.clients.get(&1).unwrap().last_mid, 3);
     assert_eq!(ctx.num_active_clients, 3);
 }

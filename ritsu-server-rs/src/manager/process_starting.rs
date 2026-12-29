@@ -126,16 +126,17 @@ impl ManagerProc for ManagerProcStarting {
         if let Some(client) = context.clients.get_mut(&message.cid) {
             match client.state {
                 ClientState::None => {
+                    client.last_mid = message.mid;
                     debug!(
                         "<STAT> CYC:{:012} CID:{:03} MID:{} JOIN",
-                        context.running_cycle, message.cid, message.mid
+                        context.running_cycle, message.cid, client.last_mid
                     );
                     client.set_client_state(ClientState::Sync, context.running_cycle);
                     context.num_active_clients += 1;
                     responses.push(
                         Message::new(
                             MessageType::Joined,
-                            message.mid,
+                            client.last_mid,
                             message.cid,
                             Some(vec![("version".to_string(), PROTOCOL_VERSION.to_string())]),
                         )
@@ -144,14 +145,15 @@ impl ManagerProc for ManagerProcStarting {
                 }
                 ClientState::Sync => {
                     // maybe retransmission, send JOINED.
+                    client.last_mid = message.mid;
                     warn!(
                         "<STAT> CYC:{:012} CID:{:03} MID:{} JOIN (Retransmit)",
-                        context.running_cycle, message.cid, message.mid
+                        context.running_cycle, message.cid, client.last_mid
                     );
                     responses.push(
                         Message::new(
                             MessageType::Joined,
-                            message.mid,
+                            client.last_mid,
                             message.cid,
                             Some(vec![("version".to_string(), PROTOCOL_VERSION.to_string())]),
                         )
@@ -181,12 +183,13 @@ impl ManagerProc for ManagerProcStarting {
                     let r = context.sched.on_ready(message.cid);
                     match r {
                         Ok(changes) => {
+                            client.last_mid = message.mid;
                             for change in changes {
                                 debug!(
                                     "<STAT> CYC:{:012} CID:{:03} MID:{} {:?} -> {:?}",
                                     context.running_cycle,
                                     change.cid,
-                                    message.mid,
+                                    client.last_mid,
                                     change.before,
                                     change.after
                                 );
@@ -197,9 +200,10 @@ impl ManagerProc for ManagerProcStarting {
                 }
                 ClientState::Active => {
                     // maybe retransmission, keep waiting others.
+                    client.last_mid = message.mid;
                     debug!(
                         "<STAT> CYC:{:012} CID:{:03} MID:{} READY (Retransmit)",
-                        context.running_cycle, message.cid, message.mid
+                        context.running_cycle, message.cid, client.last_mid
                     );
                 }
                 _ => {
