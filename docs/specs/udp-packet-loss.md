@@ -120,6 +120,22 @@ The server receives the client's request, but the client does not receive the re
   - Recovery: Client retransmits `EXIT`. Server receives duplicate `EXIT`.
   - Duplicate: Server keeps current state and resends `OK`.
 
+## Session Protection (Source Address Validation)
+
+Because UDP is connectionless, the server protects each client session at the transport layer by pinning a `CID` to its sender `SocketAddr` (`IP:port`).
+
+- **First `JOIN` Binding**:
+  - When a `JOIN` arrives for an unbound `CID`, the UDP transport binds that `CID` to the sender's `SocketAddr` for sending responses and validating subsequent packets.
+  - Non-`JOIN` messages (`READY`, `DONE`, `EXIT`) for an unbound `CID` do not create a session binding and are left to the state manager's normal state checks.
+- **Same-Sender Retransmission Compatibility**:
+  - For an already-bound `CID`, all client messages (`JOIN`, `READY`, `DONE`, `EXIT`) arriving from the bound `SocketAddr` are forwarded to the state manager, preserving UDP retransmission recovery.
+- **Unexpected Sender Discard**:
+  - Any client message (`JOIN`, `READY`, `DONE`, `EXIT`) for an already-bound `CID` arriving from a different `SocketAddr` is logged with a warning and dropped immediately at the UDP transport layer.
+  - The existing session binding is not overwritten and the message is not forwarded to the state manager, preventing duplicate process launches or stray packets from hijacking or polluting an active session.
+- **Trade-off on `IncompatibleVersion`**:
+  - The UDP transport does not inspect outgoing response payloads (such as `ERROR,reason=IncompatibleVersion`) to clear a bound `SocketAddr`, keeping protocol reason strings out of the transport layer and avoiding per-send payload inspection.
+  - Because UDP clients typically use ephemeral source ports, restarting a client after fixing a version mismatch produces a new `SocketAddr` that will be dropped while the server remains running. Recover from this by restarting the server (or allowing `startup_timeout_ms` to expire).
+
 ## Summary of Server Responsibilities
 
 1. **Idempotency**:
@@ -127,3 +143,5 @@ The server receives the client's request, but the client does not receive the re
    - It ensures the response includes the `MessageID` from the request so the client can verify it.
 2. **State Consistency**:
    - The server must ensure that retransmissions do not cause invalid state transitions (e.g., starting a new cycle prematurely).
+3. **Session Protection**:
+   - The UDP transport pins each `CID` to the sender `SocketAddr` of its first `JOIN` and drops packets for bound sessions arriving from any other address.
