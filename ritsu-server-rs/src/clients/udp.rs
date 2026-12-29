@@ -31,6 +31,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time;
 
+#[cfg(test)]
+#[path = "udp_test.rs"]
+mod udp_test;
+
 /* -------------------------------------------------------------------------- */
 
 pub struct UdpTransport {
@@ -63,6 +67,40 @@ impl UdpTransport {
         let socket = UdpSocket::bind((addr, port))?;
         socket.set_read_timeout(Some(UdpTransport::TIMEOUT))?;
         Ok(socket)
+    }
+
+    /// Decodes an incoming UDP datagram and validates or binds the sender session.
+    /// Returns Ok(None) when the datagram is dropped (invalid UTF-8 or unexpected sender).
+    fn handle_datagram(
+        &self,
+        data: &[u8],
+        src_addr: SocketAddr,
+    ) -> Result<Option<Message>, String> {
+        let recv_msg = match str::from_utf8(data) {
+            Ok(s) => s,
+            Err(e) => {
+                warn!("invalid UTF-8 from {}, {:?}", src_addr, e);
+                return Ok(None);
+            }
+        };
+        let msg = Message::from_str(recv_msg)
+            .map_err(|e| format!("Invalid message: {:?}", e))?;
+
+        // Validate sender address for bound sessions, or bind on first JOIN.
+        let mut sessions = self.sessions.lock().unwrap();
+        if let Some(&existing_addr) = sessions.get(&msg.cid) {
+            if existing_addr != src_addr {
+                warn!(
+                    "CID:{:03} MID:{} ({:?}) from unexpected addr {} (expected {}), dropped.",
+                    msg.cid, msg.mid, msg.mtype, src_addr, existing_addr
+                );
+                return Ok(None);
+            }
+        } else if msg.mtype == MessageType::Join {
+            sessions.insert(msg.cid, src_addr);
+        }
+
+        Ok(Some(msg))
     }
 }
 
@@ -109,21 +147,8 @@ impl ClientTransport for UdpTransport {
             // Receive one message.
             match socket.recv_from(&mut recv_buf) {
                 Ok((buf_size, src_addr)) => {
-                    match str::from_utf8(&recv_buf[..buf_size]) {
-                        Ok(recv_msg) => {
-                            let msg = Message::from_str(recv_msg)
-                                .map_err(|e| format!("Invalid message: {:?}", e))?;
-                            // store client addr for response.
-                            if msg.mtype == MessageType::Join {
-                                let mut sessions = self.sessions.lock().unwrap();
-                                sessions.insert(msg.cid, src_addr);
-                            }
-                            return Ok(Some(msg));
-                        }
-                        Err(e) => {
-                            warn!("invalid UTF-8 from {}, {:?}", src_addr, e);
-                            continue;
-                        }
+                    if let Some(msg) = self.handle_datagram(&recv_buf[..buf_size], src_addr)? {
+                        return Ok(Some(msg));
                     }
                 }
                 Err(e) => {
