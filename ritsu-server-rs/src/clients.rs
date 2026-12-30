@@ -25,11 +25,15 @@ use ritsu_message::Message;
 pub(crate) mod stream;
 pub mod tcp;
 pub mod udp;
+#[cfg(unix)]
+pub mod uds;
 
 use crate::event::Event;
 
 use std::collections::VecDeque;
 use std::net::Ipv4Addr;
+#[cfg(unix)]
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time;
@@ -74,7 +78,19 @@ pub fn create_transport(config: &TransportConfig) -> Result<Box<dyn ClientTransp
             let ipv4 = parse_ipv4(addr)?;
             Ok(Box::new(tcp::TcpTransport::new(ipv4, *port)))
         }
-        TransportConfig::Uds { .. } => Err(String::from("UDS transport is not yet implemented")),
+        TransportConfig::Uds { path } => {
+            #[cfg(unix)]
+            {
+                Ok(Box::new(uds::UdsTransport::new(PathBuf::from(path))))
+            }
+            #[cfg(not(unix))]
+            {
+                let _ = path;
+                Err(String::from(
+                    "UDS transport is only supported on Unix platforms",
+                ))
+            }
+        }
     }
 }
 
@@ -588,15 +604,25 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
-    fn test_create_transport_unimplemented_uds() {
+    fn test_create_transport_uds_valid() {
+        let uds_cfg = TransportConfig::Uds {
+            path: "/tmp/ritsu.sock".to_string(),
+        };
+        assert!(create_transport(&uds_cfg).is_ok());
+    }
+
+    #[cfg(not(unix))]
+    #[test]
+    fn test_create_transport_uds_unsupported_platform() {
         let uds_cfg = TransportConfig::Uds {
             path: "/tmp/ritsu.sock".to_string(),
         };
         let uds_result = create_transport(&uds_cfg);
         assert!(uds_result.is_err());
         if let Err(err) = uds_result {
-            assert!(err.contains("not yet implemented"));
+            assert!(err.contains("UDS transport is only supported on Unix platforms"));
         }
     }
 
@@ -634,5 +660,40 @@ mod tests {
             Err(e) => e,
         };
         assert!(err.contains("Failed to bind TCP listener"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_uds_transport_bind_success_and_conflict() {
+        struct TempDir(PathBuf);
+
+        impl Drop for TempDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+
+        let dir_path = std::env::temp_dir().join(format!("rt-cli-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir_path);
+        std::fs::create_dir_all(&dir_path).unwrap();
+        let _guard = TempDir(dir_path.clone());
+        let sock_path = dir_path.join("s.sock");
+
+        // Bind succeeds, creates the socket file, and removes it on shutdown.
+        let mut transport = uds::UdsTransport::new(sock_path.clone());
+        assert!(transport.on_start().is_ok());
+        assert!(sock_path.exists());
+        transport.on_shutdown();
+        assert!(!sock_path.exists());
+
+        // Pre-bind an active listener so starting at the same path fails without deleting it.
+        let _occupied = std::os::unix::net::UnixListener::bind(&sock_path).unwrap();
+        let mut conflict_transport = uds::UdsTransport::new(sock_path.clone());
+        let err = match conflict_transport.on_start() {
+            Ok(_) => panic!("expected bind conflict error"),
+            Err(e) => e,
+        };
+        assert!(err.contains("already in use"));
+        assert!(sock_path.exists());
     }
 }
