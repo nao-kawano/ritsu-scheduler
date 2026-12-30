@@ -128,7 +128,7 @@ Because UDP is connectionless, the server protects each client session at the tr
 
 - **First `JOIN` Binding**:
   - When a `JOIN` arrives for an unbound `CID`, the UDP transport binds that `CID` to the sender's `SocketAddr` for sending responses and validating subsequent packets.
-  - Non-`JOIN` messages (`READY`, `DONE`, `EXIT`) for an unbound `CID` do not create a session binding and are left to the state manager's normal state checks.
+  - Non-`JOIN` messages (`READY`, `DONE`, `EXIT`, etc.) for an unbound `CID` do not create a session binding; they are logged with a warning and dropped immediately at the UDP transport layer without being forwarded to `EventManager`.
 - **Same-Sender Retransmission Compatibility**:
   - For an already-bound `CID`, all client messages (`JOIN`, `READY`, `DONE`, `EXIT`) arriving from the bound `SocketAddr` are forwarded to the state manager, preserving UDP retransmission recovery.
 - **Unexpected Sender Discard**:
@@ -146,4 +146,4 @@ Because UDP is connectionless, the server protects each client session at the tr
 2. **State Consistency**:
    - The server must ensure that retransmissions do not cause invalid state transitions (e.g., starting a new cycle prematurely).
 3. **Session Protection**:
-   - The UDP transport pins each `CID` to the sender `SocketAddr` of its first `JOIN` and drops packets for bound sessions arriving from any other address.
+   - The UDP transport pins each `CID` to the sender `SocketAddr` of its first `JOIN`, drops non-`JOIN` packets for unbound `CID`s, and drops packets for bound sessions arriving from any other address.

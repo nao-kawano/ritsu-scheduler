@@ -21,7 +21,8 @@ graph TD
         UT[UdpTransport]
         TT[TcpTransport]
         UDS[UdsTransport]
-        SE[StreamEngine]
+        UR[UdpRuntime]
+        SR[StreamRuntime]
 
         Main --> CC
         Main --> CG
@@ -35,8 +36,9 @@ graph TD
         CTr -.-> UT
         CTr -.-> TT
         CTr -.-> UDS
-        TT --> SE
-        UDS --> SE
+        UT --> UR
+        TT --> SR
+        UDS --> SR
     end
 
     %% Config Project
