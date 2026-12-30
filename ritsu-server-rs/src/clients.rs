@@ -22,6 +22,8 @@ use log::{debug, error, info, trace, warn};
 use ritsu_config::TransportConfig;
 use ritsu_message::Message;
 
+pub(crate) mod stream;
+pub mod tcp;
 pub mod udp;
 
 use crate::event::Event;
@@ -31,6 +33,14 @@ use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time;
+
+/* -------------------------------------------------------------------------- */
+
+/// Parses an IPv4 address string for socket binding.
+fn parse_ipv4(addr: &str) -> Result<Ipv4Addr, String> {
+    addr.parse()
+        .map_err(|e| format!("Invalid IPv4 address '{}': {}", addr, e))
+}
 
 /* -------------------------------------------------------------------------- */
 
@@ -57,12 +67,13 @@ pub trait ClientTransport: Send {
 pub fn create_transport(config: &TransportConfig) -> Result<Box<dyn ClientTransport>, String> {
     match config {
         TransportConfig::Udp { addr, port } => {
-            let ipv4: Ipv4Addr = addr
-                .parse()
-                .map_err(|e| format!("Invalid IPv4 address '{}': {}", addr, e))?;
+            let ipv4 = parse_ipv4(addr)?;
             Ok(Box::new(udp::UdpTransport::new(ipv4, *port)))
         }
-        TransportConfig::Tcp { .. } => Err(String::from("TCP transport is not yet implemented")),
+        TransportConfig::Tcp { addr, port } => {
+            let ipv4 = parse_ipv4(addr)?;
+            Ok(Box::new(tcp::TcpTransport::new(ipv4, *port)))
+        }
         TransportConfig::Uds { .. } => Err(String::from("UDS transport is not yet implemented")),
     }
 }
@@ -552,17 +563,33 @@ mod tests {
     }
 
     #[test]
-    fn test_create_transport_unimplemented_tcp_and_uds() {
-        let tcp_cfg = TransportConfig::Tcp {
-            addr: "127.0.0.1".to_string(),
-            port: 7878,
-        };
-        let tcp_result = create_transport(&tcp_cfg);
-        assert!(tcp_result.is_err());
-        if let Err(err) = tcp_result {
-            assert!(err.contains("not yet implemented"));
+    fn test_create_transport_tcp_valid() {
+        for (addr, port) in [("127.0.0.1", 7878), ("0.0.0.0", 9000)] {
+            let cfg = TransportConfig::Tcp {
+                addr: addr.to_string(),
+                port,
+            };
+            assert!(create_transport(&cfg).is_ok());
         }
+    }
 
+    #[test]
+    fn test_create_transport_tcp_invalid_ipv4() {
+        for invalid_addr in ["localhost", "::1"] {
+            let cfg = TransportConfig::Tcp {
+                addr: invalid_addr.to_string(),
+                port: 7878,
+            };
+            let result = create_transport(&cfg);
+            assert!(result.is_err());
+            if let Err(err) = result {
+                assert!(err.contains("Invalid IPv4 address"));
+            }
+        }
+    }
+
+    #[test]
+    fn test_create_transport_unimplemented_uds() {
         let uds_cfg = TransportConfig::Uds {
             path: "/tmp/ritsu.sock".to_string(),
         };
@@ -589,5 +616,23 @@ mod tests {
             Err(e) => e,
         };
         assert!(err.contains("Failed to bind UDP socket"));
+    }
+
+    #[test]
+    fn test_tcp_transport_bind_success_and_conflict() {
+        // Ephemeral bind succeeds and cleans up on shutdown.
+        let mut transport = tcp::TcpTransport::new(Ipv4Addr::LOCALHOST, 0);
+        assert!(transport.on_start().is_ok());
+        transport.on_shutdown();
+
+        // Pre-bind a listener so the same endpoint fails with a bind error.
+        let occupied = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let occupied_port = occupied.local_addr().unwrap().port();
+        let mut conflict_transport = tcp::TcpTransport::new(Ipv4Addr::LOCALHOST, occupied_port);
+        let err = match conflict_transport.on_start() {
+            Ok(_) => panic!("expected bind conflict error"),
+            Err(e) => e,
+        };
+        assert!(err.contains("Failed to bind TCP listener"));
     }
 }
