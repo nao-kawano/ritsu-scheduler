@@ -15,10 +15,15 @@
 #[cfg(test)]
 use super::*;
 
+use std::net::UdpSocket;
+use std::sync::Arc;
 use std::thread;
+use std::time;
 
 // -----
 // Test helpers.
+
+// Setup & server lifecycle.
 
 /// Initializes the test logger once across unit tests.
 fn init_test_logger() {
@@ -29,20 +34,56 @@ fn init_test_logger() {
         .start();
 }
 
-/// Starts a UDP transport bound to an ephemeral loopback port and returns its address.
-fn start_udp_transport() -> (UdpTransport, SocketAddr) {
-    let transport = UdpTransport::new(Ipv4Addr::LOCALHOST, 0);
-    transport.on_start().unwrap();
+/// Starts a UDP transport bound to an ephemeral loopback port and returns its control handle and address.
+fn start_udp_transport() -> (UdpTransport, Box<dyn TransportControl>, SocketAddr) {
+    let mut transport = UdpTransport::new(Ipv4Addr::LOCALHOST, 0);
+    let control = transport.on_start().unwrap();
     let local_addr = transport
-        .rx_socket
-        .lock()
-        .unwrap()
+        .runtime
         .as_ref()
         .unwrap()
+        .socket
         .local_addr()
         .unwrap();
-    (transport, local_addr)
+    (transport, control, local_addr)
 }
+
+// Server drivers.
+
+/// Polls until a single inbound message is decoded or a stop command terminates polling.
+fn poll_next_message(transport: &mut UdpTransport) -> Option<Message> {
+    let mut recv_msgs = Vec::new();
+    loop {
+        recv_msgs.clear();
+        if !transport.poll(&mut recv_msgs).unwrap() {
+            return None;
+        }
+        if !recv_msgs.is_empty() {
+            assert_eq!(recv_msgs.len(), 1);
+            return Some(recv_msgs.remove(0));
+        }
+    }
+}
+
+/// Enqueues outgoing messages and drives one poll cycle to flush them over the UDP socket.
+fn flush_send(transport: &mut UdpTransport, control: &dyn TransportControl, msgs: Vec<Message>) {
+    control.send_all(msgs).unwrap();
+    let mut recv_msgs = Vec::new();
+    assert!(transport.poll(&mut recv_msgs).unwrap());
+    assert!(recv_msgs.is_empty());
+}
+
+// Server state inspection.
+
+/// Returns the currently bound SocketAddr for the given client ID, if any.
+fn bound_addr(transport: &UdpTransport, cid: u16) -> Option<SocketAddr> {
+    transport
+        .runtime
+        .as_ref()
+        .and_then(|rt| rt.sessions.get(&cid).copied())
+}
+
+// Client I/O & assertions.
 
 /// Binds a client UDP socket to an ephemeral loopback port with a short read timeout.
 fn bind_client_socket() -> UdpSocket {
@@ -79,26 +120,22 @@ fn recv_message(sock: &UdpSocket) -> Option<Message> {
     }
 }
 
-/// Returns the currently bound SocketAddr for the given client ID, if any.
-fn bound_addr(transport: &UdpTransport, cid: u16) -> Option<SocketAddr> {
-    transport.sessions.lock().unwrap().get(&cid).copied()
-}
-
 // -----
 // Tests.
+
+// Normal session behavior.
 
 #[test]
 fn test_first_join_binds_session_and_same_sender_allowed() {
     init_test_logger();
-    let (transport, server_addr) = start_udp_transport();
+    let (mut transport, control, server_addr) = start_udp_transport();
     let client_a = bind_client_socket();
     let addr_a = client_a.local_addr().unwrap();
-    let stop_flag = Arc::new(AtomicBool::new(false));
     let cid = 1;
 
     // Initial JOIN binds the sender address to the client ID.
     send_message(&client_a, server_addr, MessageType::Join, 1, cid);
-    let msg = transport.receive(&stop_flag).unwrap().unwrap();
+    let msg = poll_next_message(&mut transport).unwrap();
     assert_eq!(msg.mtype, MessageType::Join);
     assert_eq!(msg.mid, 1);
     assert_eq!(msg.cid, cid);
@@ -112,7 +149,7 @@ fn test_first_join_binds_session_and_same_sender_allowed() {
         (MessageType::Exit, 4),
     ] {
         send_message(&client_a, server_addr, mtype, mid, cid);
-        let msg = transport.receive(&stop_flag).unwrap().unwrap();
+        let msg = poll_next_message(&mut transport).unwrap();
         assert_eq!(msg.mtype, mtype);
         assert_eq!(msg.mid, mid);
         assert_eq!(msg.cid, cid);
@@ -121,7 +158,7 @@ fn test_first_join_binds_session_and_same_sender_allowed() {
 
     // Responses are delivered to the bound client address.
     let resp = Message::new(MessageType::Joined, 1, cid, None).unwrap();
-    transport.send_all(vec![resp]).unwrap();
+    flush_send(&mut transport, control.as_ref(), vec![resp]);
     let received = recv_message(&client_a).unwrap();
     assert_eq!(received.mtype, MessageType::Joined);
     assert_eq!(received.mid, 1);
@@ -131,18 +168,136 @@ fn test_first_join_binds_session_and_same_sender_allowed() {
 }
 
 #[test]
-fn test_unexpected_sender_dropped_without_overwriting_session() {
+fn test_unbound_non_join_passes_without_binding_session() {
     init_test_logger();
-    let (transport, server_addr) = start_udp_transport();
+    let (mut transport, _control, server_addr) = start_udp_transport();
+    let client_a = bind_client_socket();
+    let addr_a = client_a.local_addr().unwrap();
+    let cid = 2;
+
+    // Non-JOIN messages for an unbound CID pass through without creating a session entry.
+    for (mtype, mid) in [
+        (MessageType::Ready, 1),
+        (MessageType::Done, 2),
+        (MessageType::Exit, 3),
+    ] {
+        send_message(&client_a, server_addr, mtype, mid, cid);
+        let msg = poll_next_message(&mut transport).unwrap();
+        assert_eq!(msg.mtype, mtype);
+        assert_eq!(msg.mid, mid);
+        assert_eq!(msg.cid, cid);
+        assert_eq!(bound_addr(&transport, cid), None);
+    }
+
+    // Subsequent JOIN creates the session binding.
+    send_message(&client_a, server_addr, MessageType::Join, 4, cid);
+    let msg = poll_next_message(&mut transport).unwrap();
+    assert_eq!(msg.mtype, MessageType::Join);
+    assert_eq!(msg.mid, 4);
+    assert_eq!(msg.cid, cid);
+    assert_eq!(bound_addr(&transport, cid), Some(addr_a));
+
+    transport.on_shutdown();
+}
+
+#[test]
+fn test_multiple_clients_sessions_are_isolated() {
+    init_test_logger();
+    let (mut transport, control, server_addr) = start_udp_transport();
     let client_a = bind_client_socket();
     let addr_a = client_a.local_addr().unwrap();
     let client_b = bind_client_socket();
-    let stop_flag = Arc::new(AtomicBool::new(false));
+    let addr_b = client_b.local_addr().unwrap();
+    let cid_a = 1;
+    let cid_b = 2;
+
+    // Bind CID 1 to Client A and CID 2 to Client B.
+    send_message(&client_a, server_addr, MessageType::Join, 1, cid_a);
+    let msg_a = poll_next_message(&mut transport).unwrap();
+    assert_eq!(msg_a.mtype, MessageType::Join);
+    assert_eq!(msg_a.mid, 1);
+    assert_eq!(msg_a.cid, cid_a);
+    assert_eq!(bound_addr(&transport, cid_a), Some(addr_a));
+
+    send_message(&client_b, server_addr, MessageType::Join, 1, cid_b);
+    let msg_b = poll_next_message(&mut transport).unwrap();
+    assert_eq!(msg_b.mtype, MessageType::Join);
+    assert_eq!(msg_b.mid, 1);
+    assert_eq!(msg_b.cid, cid_b);
+    assert_eq!(bound_addr(&transport, cid_b), Some(addr_b));
+
+    // Cross-CID spoofing from Client B targeting CID 1 is dropped.
+    for (spoof_type, spoof_mid, sentinel_mid) in
+        [(MessageType::Join, 2, 4), (MessageType::Ready, 3, 5)]
+    {
+        send_message(&client_b, server_addr, spoof_type, spoof_mid, cid_a);
+        send_message(
+            &client_a,
+            server_addr,
+            MessageType::Ready,
+            sentinel_mid,
+            cid_a,
+        );
+        let msg = poll_next_message(&mut transport).unwrap();
+        assert_eq!(msg.mtype, MessageType::Ready);
+        assert_eq!(msg.mid, sentinel_mid);
+        assert_eq!(msg.cid, cid_a);
+        assert_eq!(bound_addr(&transport, cid_a), Some(addr_a));
+        assert_eq!(bound_addr(&transport, cid_b), Some(addr_b));
+    }
+
+    // Cross-CID spoofing from Client A targeting CID 2 is dropped.
+    for (spoof_type, spoof_mid, sentinel_mid) in
+        [(MessageType::Join, 6, 8), (MessageType::Ready, 7, 9)]
+    {
+        send_message(&client_a, server_addr, spoof_type, spoof_mid, cid_b);
+        send_message(
+            &client_b,
+            server_addr,
+            MessageType::Ready,
+            sentinel_mid,
+            cid_b,
+        );
+        let msg = poll_next_message(&mut transport).unwrap();
+        assert_eq!(msg.mtype, MessageType::Ready);
+        assert_eq!(msg.mid, sentinel_mid);
+        assert_eq!(msg.cid, cid_b);
+        assert_eq!(bound_addr(&transport, cid_a), Some(addr_a));
+        assert_eq!(bound_addr(&transport, cid_b), Some(addr_b));
+    }
+
+    // Responses are routed independently to each client's own socket.
+    let resp_a = Message::new(MessageType::Ok, 5, cid_a, None).unwrap();
+    let resp_b = Message::new(MessageType::Ok, 9, cid_b, None).unwrap();
+    flush_send(&mut transport, control.as_ref(), vec![resp_a, resp_b]);
+
+    let received_a = recv_message(&client_a).unwrap();
+    assert_eq!(received_a.mtype, MessageType::Ok);
+    assert_eq!(received_a.mid, 5);
+    assert_eq!(received_a.cid, cid_a);
+
+    let received_b = recv_message(&client_b).unwrap();
+    assert_eq!(received_b.mtype, MessageType::Ok);
+    assert_eq!(received_b.mid, 9);
+    assert_eq!(received_b.cid, cid_b);
+
+    transport.on_shutdown();
+}
+
+// Session protection & malformed input.
+
+#[test]
+fn test_unexpected_sender_dropped_without_overwriting_session() {
+    init_test_logger();
+    let (mut transport, control, server_addr) = start_udp_transport();
+    let client_a = bind_client_socket();
+    let addr_a = client_a.local_addr().unwrap();
+    let client_b = bind_client_socket();
     let cid = 1;
 
     // Bind CID 1 to Client A.
     send_message(&client_a, server_addr, MessageType::Join, 1, cid);
-    let msg = transport.receive(&stop_flag).unwrap().unwrap();
+    let msg = poll_next_message(&mut transport).unwrap();
     assert_eq!(msg.mtype, MessageType::Join);
     assert_eq!(msg.mid, 1);
     assert_eq!(msg.cid, cid);
@@ -163,7 +318,7 @@ fn test_unexpected_sender_dropped_without_overwriting_session() {
             sentinel_mid,
             cid,
         );
-        let msg = transport.receive(&stop_flag).unwrap().unwrap();
+        let msg = poll_next_message(&mut transport).unwrap();
         assert_eq!(msg.mtype, MessageType::Ready);
         assert_eq!(msg.mid, sentinel_mid);
         assert_eq!(msg.cid, cid);
@@ -172,7 +327,7 @@ fn test_unexpected_sender_dropped_without_overwriting_session() {
 
     // Outgoing responses still go solely to Client A.
     let resp = Message::new(MessageType::Ok, 9, cid, None).unwrap();
-    transport.send_all(vec![resp]).unwrap();
+    flush_send(&mut transport, control.as_ref(), vec![resp]);
     let received_a = recv_message(&client_a).unwrap();
     assert_eq!(received_a.mtype, MessageType::Ok);
     assert_eq!(received_a.mid, 9);
@@ -185,31 +340,31 @@ fn test_unexpected_sender_dropped_without_overwriting_session() {
 #[test]
 fn test_unexpected_sender_only_continues_waiting_until_stop() {
     init_test_logger();
-    let (transport, server_addr) = start_udp_transport();
+    let (mut transport, control, server_addr) = start_udp_transport();
+    let control: Arc<dyn TransportControl> = Arc::from(control);
     let client_a = bind_client_socket();
     let addr_a = client_a.local_addr().unwrap();
     let client_b = bind_client_socket();
-    let stop_flag = Arc::new(AtomicBool::new(false));
     let cid = 1;
 
     // Bind CID 1 to Client A.
     send_message(&client_a, server_addr, MessageType::Join, 1, cid);
-    let msg = transport.receive(&stop_flag).unwrap().unwrap();
+    let msg = poll_next_message(&mut transport).unwrap();
     assert_eq!(msg.mtype, MessageType::Join);
     assert_eq!(msg.mid, 1);
     assert_eq!(msg.cid, cid);
     assert_eq!(bound_addr(&transport, cid), Some(addr_a));
 
-    // Only Client B sends spoofed packets; receive must keep waiting until stop_flag is set.
+    // Only Client B sends spoofed packets; poll must keep waiting until stop() wakes it.
     send_message(&client_b, server_addr, MessageType::Join, 2, cid);
     send_message(&client_b, server_addr, MessageType::Ready, 3, cid);
-    let stop_flag_clone = Arc::clone(&stop_flag);
+    let control_clone = Arc::clone(&control);
     let stopper = thread::spawn(move || {
         thread::sleep(time::Duration::from_millis(50));
-        stop_flag_clone.store(true, Ordering::Relaxed);
+        control_clone.stop();
     });
 
-    let result = transport.receive(&stop_flag).unwrap();
+    let result = poll_next_message(&mut transport);
     stopper.join().unwrap();
     assert!(result.is_none());
     assert_eq!(bound_addr(&transport, cid), Some(addr_a));
@@ -218,120 +373,74 @@ fn test_unexpected_sender_only_continues_waiting_until_stop() {
 }
 
 #[test]
-fn test_unbound_non_join_passes_without_binding_session() {
+fn test_malformed_packets_dropped_and_receive_continues() {
     init_test_logger();
-    let (transport, server_addr) = start_udp_transport();
-    let client_a = bind_client_socket();
-    let addr_a = client_a.local_addr().unwrap();
-    let stop_flag = Arc::new(AtomicBool::new(false));
-    let cid = 2;
+    let (mut transport, control, server_addr) = start_udp_transport();
+    let control: Arc<dyn TransportControl> = Arc::from(control);
+    let client = bind_client_socket();
+    let addr = client.local_addr().unwrap();
+    let cid = 1;
 
-    // Non-JOIN messages for an unbound CID pass through without creating a session entry.
-    for (mtype, mid) in [
-        (MessageType::Ready, 1),
-        (MessageType::Done, 2),
-        (MessageType::Exit, 3),
-    ] {
-        send_message(&client_a, server_addr, mtype, mid, cid);
-        let msg = transport.receive(&stop_flag).unwrap().unwrap();
-        assert_eq!(msg.mtype, mtype);
-        assert_eq!(msg.mid, mid);
-        assert_eq!(msg.cid, cid);
-        assert_eq!(bound_addr(&transport, cid), None);
-    }
+    // Invalid UTF-8 and malformed format packets are dropped without stopping polling.
+    client.send_to(&[0xFF, 0xFE], server_addr).unwrap();
+    client.send_to(b"INVALID_MSG", server_addr).unwrap();
+    send_message(&client, server_addr, MessageType::Join, 1, cid);
 
-    // Subsequent JOIN creates the session binding.
-    send_message(&client_a, server_addr, MessageType::Join, 4, cid);
-    let msg = transport.receive(&stop_flag).unwrap().unwrap();
+    let msg = poll_next_message(&mut transport).unwrap();
     assert_eq!(msg.mtype, MessageType::Join);
-    assert_eq!(msg.mid, 4);
+    assert_eq!(msg.mid, 1);
     assert_eq!(msg.cid, cid);
-    assert_eq!(bound_addr(&transport, cid), Some(addr_a));
+    assert_eq!(bound_addr(&transport, cid), Some(addr));
+
+    // When only malformed packets arrive, polling keeps waiting until stop() wakes it.
+    client.send_to(&[0xFF, 0xFE], server_addr).unwrap();
+    client.send_to(b"INVALID_MSG", server_addr).unwrap();
+    let control_clone = Arc::clone(&control);
+    let stopper = thread::spawn(move || {
+        thread::sleep(time::Duration::from_millis(50));
+        control_clone.stop();
+    });
+
+    let result = poll_next_message(&mut transport);
+    stopper.join().unwrap();
+    assert!(result.is_none());
+    assert_eq!(bound_addr(&transport, cid), Some(addr));
 
     transport.on_shutdown();
 }
 
+// Shutdown control.
+
 #[test]
-fn test_multiple_clients_sessions_are_isolated() {
+fn test_send_before_stop_flushes_response_and_stops_immediately() {
     init_test_logger();
-    let (transport, server_addr) = start_udp_transport();
-    let client_a = bind_client_socket();
-    let addr_a = client_a.local_addr().unwrap();
-    let client_b = bind_client_socket();
-    let addr_b = client_b.local_addr().unwrap();
-    let stop_flag = Arc::new(AtomicBool::new(false));
-    let cid_a = 1;
-    let cid_b = 2;
+    let (mut transport, control, server_addr) = start_udp_transport();
+    let client = bind_client_socket();
+    let addr = client.local_addr().unwrap();
+    let cid = 1;
 
-    // Bind CID 1 to Client A and CID 2 to Client B.
-    send_message(&client_a, server_addr, MessageType::Join, 1, cid_a);
-    let msg_a = transport.receive(&stop_flag).unwrap().unwrap();
-    assert_eq!(msg_a.mtype, MessageType::Join);
-    assert_eq!(msg_a.mid, 1);
-    assert_eq!(msg_a.cid, cid_a);
-    assert_eq!(bound_addr(&transport, cid_a), Some(addr_a));
+    // Bind CID 1 via initial JOIN.
+    send_message(&client, server_addr, MessageType::Join, 1, cid);
+    let msg = poll_next_message(&mut transport).unwrap();
+    assert_eq!(msg.mtype, MessageType::Join);
+    assert_eq!(msg.mid, 1);
+    assert_eq!(msg.cid, cid);
+    assert_eq!(bound_addr(&transport, cid), Some(addr));
 
-    send_message(&client_b, server_addr, MessageType::Join, 1, cid_b);
-    let msg_b = transport.receive(&stop_flag).unwrap().unwrap();
-    assert_eq!(msg_b.mtype, MessageType::Join);
-    assert_eq!(msg_b.mid, 1);
-    assert_eq!(msg_b.cid, cid_b);
-    assert_eq!(bound_addr(&transport, cid_b), Some(addr_b));
+    // Enqueue Send immediately followed by Stop and verify a single poll flushes then stops.
+    let resp = Message::new(MessageType::Joined, 1, cid, None).unwrap();
+    control.send_all(vec![resp]).unwrap();
+    control.stop();
 
-    // Cross-CID spoofing from Client B targeting CID 1 is dropped.
-    for (spoof_type, spoof_mid, sentinel_mid) in
-        [(MessageType::Join, 2, 4), (MessageType::Ready, 3, 5)]
-    {
-        send_message(&client_b, server_addr, spoof_type, spoof_mid, cid_a);
-        send_message(
-            &client_a,
-            server_addr,
-            MessageType::Ready,
-            sentinel_mid,
-            cid_a,
-        );
-        let msg = transport.receive(&stop_flag).unwrap().unwrap();
-        assert_eq!(msg.mtype, MessageType::Ready);
-        assert_eq!(msg.mid, sentinel_mid);
-        assert_eq!(msg.cid, cid_a);
-        assert_eq!(bound_addr(&transport, cid_a), Some(addr_a));
-        assert_eq!(bound_addr(&transport, cid_b), Some(addr_b));
-    }
+    let mut recv_msgs = Vec::new();
+    let keep_running = transport.poll(&mut recv_msgs).unwrap();
+    assert!(!keep_running);
+    assert!(recv_msgs.is_empty());
 
-    // Cross-CID spoofing from Client A targeting CID 2 is dropped.
-    for (spoof_type, spoof_mid, sentinel_mid) in
-        [(MessageType::Join, 6, 8), (MessageType::Ready, 7, 9)]
-    {
-        send_message(&client_a, server_addr, spoof_type, spoof_mid, cid_b);
-        send_message(
-            &client_b,
-            server_addr,
-            MessageType::Ready,
-            sentinel_mid,
-            cid_b,
-        );
-        let msg = transport.receive(&stop_flag).unwrap().unwrap();
-        assert_eq!(msg.mtype, MessageType::Ready);
-        assert_eq!(msg.mid, sentinel_mid);
-        assert_eq!(msg.cid, cid_b);
-        assert_eq!(bound_addr(&transport, cid_a), Some(addr_a));
-        assert_eq!(bound_addr(&transport, cid_b), Some(addr_b));
-    }
-
-    // Responses are routed independently to each client's own socket.
-    let resp_a = Message::new(MessageType::Ok, 5, cid_a, None).unwrap();
-    let resp_b = Message::new(MessageType::Ok, 9, cid_b, None).unwrap();
-    transport.send_all(vec![resp_a, resp_b]).unwrap();
-
-    let received_a = recv_message(&client_a).unwrap();
-    assert_eq!(received_a.mtype, MessageType::Ok);
-    assert_eq!(received_a.mid, 5);
-    assert_eq!(received_a.cid, cid_a);
-
-    let received_b = recv_message(&client_b).unwrap();
-    assert_eq!(received_b.mtype, MessageType::Ok);
-    assert_eq!(received_b.mid, 9);
-    assert_eq!(received_b.cid, cid_b);
+    let received = recv_message(&client).unwrap();
+    assert_eq!(received.mtype, MessageType::Joined);
+    assert_eq!(received.mid, 1);
+    assert_eq!(received.cid, cid);
 
     transport.on_shutdown();
 }

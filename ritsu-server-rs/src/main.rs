@@ -194,6 +194,8 @@ impl PerfMetrics {
             let time_start_send = self.time_start_send.unwrap_or(time::Instant::now());
             let elapsed_q_wait = time_start_proc.saturating_duration_since(time_recv);
             let elapsed_proc = time_start_send.saturating_duration_since(time_start_proc);
+            // Note: elapsed_send measures command queue enqueue plus waker notification latency;
+            // actual socket I/O executes asynchronously on the transport thread.
             let elapsed_send = time_finish.saturating_duration_since(time_start_send);
             let elapsed_total = time_finish.saturating_duration_since(time_recv);
             info!(
