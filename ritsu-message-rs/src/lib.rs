@@ -26,3 +26,5 @@ pub use message::Message;
 pub use message::MessageType;
 pub use message::PROTOCOL_VERSION;
 pub use message::ParseError;
+
+pub mod framing;
