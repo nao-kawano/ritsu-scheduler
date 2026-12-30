@@ -1,6 +1,6 @@
 # Message Sequence
 
-This software employs a Client-Server architecture utilizing simple UDP messaging.
+This software employs a Client-Server architecture utilizing simple request-response messaging (over UDP, TCP, or UDS).
 
 The client passively waits for a start trigger from the server.
 The server then sends a start trigger based on the periodic cycles and dependencies between the clients.

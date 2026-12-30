@@ -3,6 +3,8 @@
 This document outlines the expected behavior during UDP packet loss
 based on the state management and message format definitions.
 
+> **Note:** This specification applies specifically to the **UDP** transport (`type = "udp"`). For stream-oriented transports (`tcp` and `uds`), which provide reliable ordered delivery without retransmission, see [Stream Framing](./stream-framing.md).
+
 ## Retransmission Control
 
 ### Retransmission
