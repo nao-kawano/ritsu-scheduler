@@ -393,15 +393,15 @@ fn test_session_binding_and_protection() {
         assert_eq!(connection_count(&runtime), 1);
     }
 
-    // Unbound connection sending non-JOIN for an unbound CID passes through without binding.
-    let mut unbound = connect_client(addr);
-    send_frame(&mut unbound, MessageType::Ready, 7, cid_unbound);
-    let msgs = poll_until_messages(&mut runtime).unwrap();
-    assert_eq!(msgs.len(), 1);
-    assert_eq!(msgs[0].mtype, MessageType::Ready);
-    assert_eq!(msgs[0].cid, cid_unbound);
-    assert_eq!(bound_token(&runtime, cid_unbound), None);
-    drop(unbound);
+    // Unbound connection sending non-JOIN for an unbound CID is rejected and closed.
+    for non_join_type in [MessageType::Ready, MessageType::Done, MessageType::Exit] {
+        let mut unbound = connect_client(addr);
+        send_frame(&mut unbound, non_join_type, 7, cid_unbound);
+        poll_until_rejected(&mut runtime, &control, 1);
+        assert_client_eof(&mut unbound);
+        assert_eq!(bound_token(&runtime, cid_unbound), None);
+        assert_eq!(connection_count(&runtime), 1);
+    }
 
     // Bound connection sending a message with a mismatched CID is closed.
     let mut client_b = connect_client(addr);

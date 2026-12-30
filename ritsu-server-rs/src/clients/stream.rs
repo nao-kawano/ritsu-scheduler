@@ -333,7 +333,8 @@ impl<A: StreamAcceptor> StreamRuntime<A> {
     }
 
     /// Validates session binding rules for a decoded message and binds on first valid JOIN.
-    /// Returns None when the connection violates session isolation and must be closed.
+    /// Unbound connections must send JOIN first; returns None when the connection violates
+    /// session isolation and must be closed.
     fn handle_message(
         conn: &mut Connection<A::Stream>,
         token: mio::Token,
@@ -351,28 +352,27 @@ impl<A: StreamAcceptor> StreamRuntime<A> {
             return Some(msg);
         }
 
-        // Reject unbound connections targeting a CID that already has an active connection.
-        if let Some(&existing_token) = cid_to_token.get(&msg.cid) {
-            if msg.mtype == MessageType::Join {
-                warn!(
-                    "duplicate JOIN for CID:{:03} MID:{} from {} (already bound to {:?}), closing new connection.",
-                    msg.cid, msg.mid, conn.peer_label, existing_token
-                );
-            } else {
-                warn!(
-                    "CID:{:03} MID:{} ({:?}) from unbound connection {} (already bound to {:?}), closing connection.",
-                    msg.cid, msg.mid, msg.mtype, conn.peer_label, existing_token
-                );
-            }
+        // Unbound connections must start with JOIN; reject and close on any non-JOIN message.
+        if msg.mtype != MessageType::Join {
+            warn!(
+                "CID:{:03} MID:{} ({:?}) from unbound connection {}, closing connection.",
+                msg.cid, msg.mid, msg.mtype, conn.peer_label
+            );
             return None;
         }
 
-        // Bind the connection on first JOIN; unbound non-JOIN for an unbound CID passes through.
-        if msg.mtype == MessageType::Join {
-            conn.cid = Some(msg.cid);
-            cid_to_token.insert(msg.cid, token);
+        // Reject duplicate JOIN targeting a CID that already has an active connection.
+        if let Some(&existing_token) = cid_to_token.get(&msg.cid) {
+            warn!(
+                "duplicate JOIN for CID:{:03} MID:{} from {} (already bound to {:?}), closing new connection.",
+                msg.cid, msg.mid, conn.peer_label, existing_token
+            );
+            return None;
         }
 
+        // Bind the connection on first JOIN.
+        conn.cid = Some(msg.cid);
+        cid_to_token.insert(msg.cid, token);
         Some(msg)
     }
 

@@ -120,7 +120,8 @@ impl UdpRuntime {
     }
 
     /// Decodes an incoming UDP datagram and validates or binds the sender session.
-    /// Returns None when the datagram is dropped due to invalid UTF-8, malformed format, or unexpected sender.
+    /// Returns None when the datagram is dropped due to invalid UTF-8, malformed format,
+    /// unexpected sender, or unbound non-JOIN message.
     fn handle_datagram(&mut self, data: &[u8], src_addr: SocketAddr) -> Option<Message> {
         let recv_msg = match str::from_utf8(data) {
             Ok(s) => s,
@@ -137,7 +138,7 @@ impl UdpRuntime {
             }
         };
 
-        // Validate sender address for bound sessions, or bind on first JOIN.
+        // Validate sender address for bound sessions, or require JOIN to establish a session.
         if let Some(&existing_addr) = self.sessions.get(&msg.cid) {
             if existing_addr != src_addr {
                 warn!(
@@ -148,6 +149,12 @@ impl UdpRuntime {
             }
         } else if msg.mtype == MessageType::Join {
             self.sessions.insert(msg.cid, src_addr);
+        } else {
+            warn!(
+                "CID:{:03} MID:{} ({:?}) from unbound session {}, dropped.",
+                msg.cid, msg.mid, msg.mtype, src_addr
+            );
+            return None;
         }
 
         Some(msg)

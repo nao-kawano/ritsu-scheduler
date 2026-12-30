@@ -168,39 +168,6 @@ fn test_first_join_binds_session_and_same_sender_allowed() {
 }
 
 #[test]
-fn test_unbound_non_join_passes_without_binding_session() {
-    init_test_logger();
-    let (mut transport, _control, server_addr) = start_udp_transport();
-    let client_a = bind_client_socket();
-    let addr_a = client_a.local_addr().unwrap();
-    let cid = 2;
-
-    // Non-JOIN messages for an unbound CID pass through without creating a session entry.
-    for (mtype, mid) in [
-        (MessageType::Ready, 1),
-        (MessageType::Done, 2),
-        (MessageType::Exit, 3),
-    ] {
-        send_message(&client_a, server_addr, mtype, mid, cid);
-        let msg = poll_next_message(&mut transport).unwrap();
-        assert_eq!(msg.mtype, mtype);
-        assert_eq!(msg.mid, mid);
-        assert_eq!(msg.cid, cid);
-        assert_eq!(bound_addr(&transport, cid), None);
-    }
-
-    // Subsequent JOIN creates the session binding.
-    send_message(&client_a, server_addr, MessageType::Join, 4, cid);
-    let msg = poll_next_message(&mut transport).unwrap();
-    assert_eq!(msg.mtype, MessageType::Join);
-    assert_eq!(msg.mid, 4);
-    assert_eq!(msg.cid, cid);
-    assert_eq!(bound_addr(&transport, cid), Some(addr_a));
-
-    transport.on_shutdown();
-}
-
-#[test]
 fn test_multiple_clients_sessions_are_isolated() {
     init_test_logger();
     let (mut transport, control, server_addr) = start_udp_transport();
@@ -285,6 +252,61 @@ fn test_multiple_clients_sessions_are_isolated() {
 }
 
 // Session protection & malformed input.
+
+#[test]
+fn test_unbound_non_join_dropped_without_binding_session() {
+    init_test_logger();
+    let (mut transport, control, server_addr) = start_udp_transport();
+    let control: Arc<dyn TransportControl> = Arc::from(control);
+    let client_a = bind_client_socket();
+    let addr_a = client_a.local_addr().unwrap();
+    let cid_a = 2;
+    let cid_b = 3;
+
+    // Non-JOIN messages for an unbound CID are dropped without binding; subsequent JOIN succeeds.
+    for (mtype, mid) in [
+        (MessageType::Ready, 1),
+        (MessageType::Done, 2),
+        (MessageType::Exit, 3),
+    ] {
+        send_message(&client_a, server_addr, mtype, mid, cid_a);
+    }
+    send_message(&client_a, server_addr, MessageType::Join, 4, cid_a);
+
+    let msg = poll_next_message(&mut transport).unwrap();
+    assert_eq!(msg.mtype, MessageType::Join);
+    assert_eq!(msg.mid, 4);
+    assert_eq!(msg.cid, cid_a);
+    assert_eq!(bound_addr(&transport, cid_a), Some(addr_a));
+
+    let resp = Message::new(MessageType::Joined, 4, cid_a, None).unwrap();
+    flush_send(&mut transport, control.as_ref(), vec![resp]);
+    let received = recv_message(&client_a).unwrap();
+    assert_eq!(received.mtype, MessageType::Joined);
+    assert_eq!(received.mid, 4);
+    assert_eq!(received.cid, cid_a);
+
+    // When only unbound non-JOIN packets arrive, polling keeps waiting until stop() wakes it.
+    for (mtype, mid) in [
+        (MessageType::Ready, 1),
+        (MessageType::Done, 2),
+        (MessageType::Exit, 3),
+    ] {
+        send_message(&client_a, server_addr, mtype, mid, cid_b);
+    }
+    let control_clone = Arc::clone(&control);
+    let stopper = thread::spawn(move || {
+        thread::sleep(time::Duration::from_millis(50));
+        control_clone.stop();
+    });
+
+    let result = poll_next_message(&mut transport);
+    stopper.join().unwrap();
+    assert!(result.is_none());
+    assert_eq!(bound_addr(&transport, cid_b), None);
+
+    transport.on_shutdown();
+}
 
 #[test]
 fn test_unexpected_sender_dropped_without_overwriting_session() {
