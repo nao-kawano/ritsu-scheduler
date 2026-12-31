@@ -43,6 +43,8 @@ class ClientSpec:
 class RunArtifacts:
     """Captured logs and exit codes produced by a single scenario execution."""
 
+    transport: str
+    uds_socket_path: Path | None
     server_log_path: Path
     server_log_lines: list[str]
     server_exit_code: int | None
@@ -176,9 +178,39 @@ def _check_client_err_contains(
     return None
 
 
+def _check_transport_contract(scenario: Scenario, artifacts: RunArtifacts) -> str | None:
+    """Verify server startup transport banner and post-shutdown cleanup for the transport."""
+    if artifacts.transport in ("udp", "tcp"):
+        pattern = (
+            rf"- Transport: {re.escape(artifacts.transport)} "
+            rf"\(127\.0\.0\.1:{scenario.server_port}\)"
+        )
+        if not _has_match(artifacts.server_log_lines, pattern):
+            return (
+                f"server log missing expected {artifacts.transport} transport banner "
+                f"for port {scenario.server_port}"
+            )
+        return None
+
+    if artifacts.transport == "uds":
+        if not _has_match(artifacts.server_log_lines, r"- Transport: uds \(\./(?:\./)?ritsu\.sock\)"):
+            return "server log missing expected uds transport banner for './ritsu.sock'"
+        if artifacts.uds_socket_path is None:
+            return "uds_socket_path was not recorded for UDS scenario"
+        if artifacts.uds_socket_path.exists():
+            return f"UDS socket file was not removed on shutdown: {artifacts.uds_socket_path}"
+        return None
+
+    return f"unsupported transport in RunArtifacts: {artifacts.transport!r}"
+
+
 def _check_base_health(scenario: Scenario, artifacts: RunArtifacts) -> str | None:
-    """Run common baseline checks for server exit, client exits, and errors."""
+    """Run common baseline checks for server exit, transport contract, client exits, and errors."""
     reason = _check_server_clean_exit(artifacts)
+    if reason is not None:
+        return reason
+
+    reason = _check_transport_contract(scenario, artifacts)
     if reason is not None:
         return reason
 
