@@ -20,26 +20,50 @@
 /**
  * Permitted server transport types.
  */
-export const TRANSPORT_TYPES = ['udp'] as const;
+export const TRANSPORT_TYPES = ['udp', 'tcp', 'uds'] as const;
 export type TransportType = (typeof TRANSPORT_TYPES)[number];
 
 /**
  * Transport endpoint configuration for the server.
  * Mirrors ritsu_config::TransportConfig tagged enum structure.
  */
-export type TransportConfig = {
-  type: 'udp';
-  addr: string;
-  port: number;
-};
+export type TransportConfig =
+  | {
+    type: 'udp';
+    addr: string;
+    port: number;
+  }
+  | {
+    type: 'tcp';
+    addr: string;
+    port: number;
+  }
+  | {
+    type: 'uds';
+    path: string;
+  };
+
+/**
+ * Cross-platform safe maximum length (in UTF-8 bytes) for a UDS socket path
+ * (based on macOS `sun_path` 104 bytes minus 1 NUL terminator).
+ * NOTE: Mirrors `UDS_PATH_MAX_LEN` in `ritsu-config-rs/src/config.rs`.
+ */
+export const UDS_PATH_MAX_LEN = 103;
+
+/**
+ * Default endpoint values shared between baseline config and editor drafts.
+ */
+export const DEFAULT_TRANSPORT_ADDR = '127.0.0.1';
+export const DEFAULT_TRANSPORT_PORT = 7878;
+export const DEFAULT_TRANSPORT_UDS_PATH = '/tmp/ritsu.sock';
 
 /**
  * Default baseline configuration for server transport settings.
  */
 export const DEFAULT_TRANSPORT_CONFIG: Readonly<TransportConfig> = Object.freeze({
   type: 'udp',
-  addr: '127.0.0.1',
-  port: 7878,
+  addr: DEFAULT_TRANSPORT_ADDR,
+  port: DEFAULT_TRANSPORT_PORT,
 });
 
 /**
