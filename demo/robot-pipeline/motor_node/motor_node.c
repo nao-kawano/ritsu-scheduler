@@ -118,8 +118,9 @@ int main(void) {
     srand((unsigned int)time(NULL) ^ (unsigned int)CLIENT_ID);
 
     // Initialize and join Ritsu scheduler as client 50 (tail node after planner_node).
+    RitsuEndpoint endpoint = ritsu_endpoint_udp(HOST, PORT);
     RitsuClient client;
-    if (!ritsu_client_init(&client, HOST, PORT, CLIENT_ID, INTERVAL_SEC, STARTUP_WAIT_SEC)) {
+    if (!ritsu_client_init(&client, &endpoint, CLIENT_ID, INTERVAL_SEC, STARTUP_WAIT_SEC)) {
         printf("[%s] Failed to initialize client\n", NODE_NAME);
         wait_for_enter();
         return 1;
