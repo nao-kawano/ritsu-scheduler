@@ -13,26 +13,41 @@
 // limitations under the License.
 // =============================================================================
 
-use clap::Parser;
-use ritsu_client::RitsuClient;
-use ritsu_message::MessageType;
+use clap::{Parser, ValueEnum};
+use ritsu_client::{MessageType, RitsuClient, RitsuEndpoint};
+#[cfg(target_os = "windows")]
+use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
+
 use std::thread;
 use std::time::Duration;
 
-#[cfg(target_os = "windows")]
-use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
+/// Supported transport types for example_rs.
+#[derive(Copy, Clone, Debug, ValueEnum)]
+enum TransportArg {
+    Udp,
+    Tcp,
+    Uds,
+}
 
 /// Command line arguments for example_rs.
 #[derive(Parser, Debug)]
 #[command(version, about = "Ritsu Rust client example")]
 struct Args {
-    /// Server hostname or IP address
+    /// Transport protocol to use
+    #[arg(long, value_enum, default_value_t = TransportArg::Udp)]
+    transport: TransportArg,
+
+    /// Server hostname or IP address (for udp/tcp)
     #[arg(long, default_value = "127.0.0.1")]
     host: String,
 
-    /// Server port number
+    /// Server port number (for udp/tcp)
     #[arg(long, default_value_t = 7878)]
     port: u16,
+
+    /// Unix Domain Socket path (for uds)
+    #[arg(long, default_value = "/tmp/ritsu.sock")]
+    uds_path: String,
 
     /// Client identifier
     #[arg(long, default_value_t = 1)]
@@ -64,9 +79,14 @@ fn log_msg(message: &str) {
 fn main() {
     let args = Args::parse();
 
+    let endpoint = match args.transport {
+        TransportArg::Udp => RitsuEndpoint::udp(args.host, args.port),
+        TransportArg::Tcp => RitsuEndpoint::tcp(args.host, args.port),
+        TransportArg::Uds => RitsuEndpoint::uds(args.uds_path),
+    };
+
     let mut client = RitsuClient::new(
-        &args.host,
-        args.port,
+        endpoint,
         args.client_id,
         args.interval_sec,
         args.startup_wait_sec,

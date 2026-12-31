@@ -18,10 +18,11 @@
 
 mod ritsu_client;
 mod ritsu_client_config;
+mod transport;
 
 // export.
 pub use ritsu_client::RitsuClient;
-pub use ritsu_client_config::RitsuClientConfig;
+pub use ritsu_client_config::{RitsuClientConfig, RitsuEndpoint};
 
 // Re-export external types used in public API.
 pub use ritsu_message::Message;
