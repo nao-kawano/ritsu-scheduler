@@ -12,16 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 // =============================================================================
+
+// Define RITSU_CLIENT_IMPLEMENTATION to include the implementation code from ritsu_client.h.
+#define RITSU_CLIENT_IMPLEMENTATION
+#include "ritsu_client.h"
+
 #include <chrono>
 #include <cstdio>
 #include <ctime>
 #include <iostream>
 #include <string>
 #include <thread>
-
-// Define RITSU_CLIENT_IMPLEMENTATION to include the implementation code from ritsu_client.h.
-#define RITSU_CLIENT_IMPLEMENTATION
-#include "ritsu_client.h"
 
 #if defined(_WIN32)
 #include <timeapi.h>
@@ -42,10 +43,30 @@ void log_msg(const std::string& message) {
     std::printf("%s.%03d %s\n", buf, (int)millis, message.c_str());
 }
 
+// Prints CLI usage information matching the Python and Rust examples.
+void print_usage(const char* prog_name) {
+    std::cout
+        << "Ritsu C/C++ client example\n\n"
+        << "Usage: " << prog_name << " [OPTIONS]\n\n"
+        << "Options:\n"
+        << "  --transport <udp|tcp|uds>   Transport protocol to use (default: udp)\n"
+        << "  --host <HOST>               Server hostname or IP address for udp/tcp (default: 127.0.0.1)\n"
+        << "  --port <PORT>               Server port number for udp/tcp (default: 7878)\n"
+        << "  --uds-path <PATH>           Unix Domain Socket path for uds (default: /tmp/ritsu.sock)\n"
+        << "  --client-id <ID>            Client identifier: 0~999 (default: 1)\n"
+        << "  --interval-sec <SEC>        Execution interval in seconds (default: 2.0)\n"
+        << "  --startup-wait-sec <SEC>    Timeout for startup phase in seconds (default: 60.0)\n"
+        << "  --proc-time-sec <SEC>       Simulated execution time in seconds (default: 0.4)\n"
+        << "  --proc-count <COUNT>        Maximum number of executions before exit (default: 5)\n"
+        << "  -h, --help                  Print this help message and exit\n";
+}
+
 int main(int argc, char* argv[]) {
     // Set default configuration parameters.
+    std::string transport   = "udp";
     std::string host        = "127.0.0.1";
     uint16_t port           = 7878;
+    std::string uds_path    = "/tmp/ritsu.sock";
     uint16_t client_id      = 1;
     double interval_sec     = 2.0;
     double startup_wait_sec = 60.0;
@@ -56,8 +77,14 @@ int main(int argc, char* argv[]) {
     for (int i = 1; i < argc; ++i) {
         // clang-format off
         std::string arg = argv[i];
-        if (arg == "--host" && i + 1 < argc) host = argv[++i];
+        if (arg == "-h" || arg == "--help") {
+            print_usage(argv[0]);
+            return 0;
+        }
+        else if (arg == "--transport" && i + 1 < argc) transport = argv[++i];
+        else if (arg == "--host" && i + 1 < argc) host = argv[++i];
         else if (arg == "--port" && i + 1 < argc) port = static_cast<uint16_t>(std::stoi(argv[++i]));
+        else if (arg == "--uds-path" && i + 1 < argc) uds_path = argv[++i];
         else if (arg == "--client-id" && i + 1 < argc) client_id = static_cast<uint16_t>(std::stoi(argv[++i]));
         else if (arg == "--interval-sec" && i + 1 < argc) interval_sec = std::stod(argv[++i]);
         else if (arg == "--startup-wait-sec" && i + 1 < argc) startup_wait_sec = std::stod(argv[++i]);
@@ -66,8 +93,21 @@ int main(int argc, char* argv[]) {
         // clang-format on
     }
 
+    // Build endpoint from transport option.
+    RitsuEndpoint endpoint;
+    if (transport == "udp") {
+        endpoint = ritsu_endpoint_udp(host.c_str(), port);
+    } else if (transport == "tcp") {
+        endpoint = ritsu_endpoint_tcp(host.c_str(), port);
+    } else if (transport == "uds") {
+        endpoint = ritsu_endpoint_uds(uds_path.c_str());
+    } else {
+        std::cerr << "Unsupported transport: " << transport << " (expected udp, tcp, or uds)" << std::endl;
+        return -1;
+    }
+
     RitsuClient client;
-    if (!ritsu_client_init(&client, host.c_str(), port, client_id, interval_sec, startup_wait_sec)) {
+    if (!ritsu_client_init(&client, &endpoint, client_id, interval_sec, startup_wait_sec)) {
         std::cerr << "Failed to initialize client" << std::endl;
         return -1;
     }
@@ -88,19 +128,19 @@ int main(int argc, char* argv[]) {
         log_msg("wait_next done: " + std::string(ritsu_client_get_msg_str(msg.mtype)) + ", cycle=" + cycle_val + ", count=" + std::to_string(proc_count));
         if (msg.mtype == RITSU_MSG_START) {
             char proc_time_buf[32];
-            std::sprintf(proc_time_buf, "%.3f", proc_time_sec);
+            std::snprintf(proc_time_buf, sizeof(proc_time_buf), "%.3f", proc_time_sec);
             log_msg("got START, do some process with " + std::string(proc_time_buf) + " sec ...");
 
 #if defined(_WIN32)
             timeBeginPeriod(1);
 #endif /* defined(_WIN32) */
-            // Simulate workload processing with sleep.
+            // Simulate workload execution with sleep.
             std::this_thread::sleep_for(std::chrono::milliseconds((int)(proc_time_sec * 1000)));
 #if defined(_WIN32)
             timeEndPeriod(1);
 #endif /* defined(_WIN32) */
 
-            // Client must send DONE and send READY (wait_next).
+            // Client must send DONE before sending the next READY (wait_next).
             ritsu_client_notify_done(&client, &msg);
             if (msg.mtype == RITSU_MSG_ERROR) {
                 log_msg("failed to notify done or got ERROR, exit");
