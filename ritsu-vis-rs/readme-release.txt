@@ -27,6 +27,7 @@ If your Linux environment does not support FUSE (e.g., minimal systems without l
 - Create Mode:
   - Create, edit, load, and save schedule configuration files (config.toml).
   - Drag-and-drop schedule editing with real-time dependency and timing validation.
+  - Configure server transport options (UDP, TCP, and Unix Domain Socket) and fail-safe settings.
   - Simulate ideal timeline execution and inspect concurrent client load metrics and statistics.
 - Analyze Mode:
   - Load and inspect Ritsu Server execution log files.
