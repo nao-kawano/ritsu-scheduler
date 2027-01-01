@@ -22,8 +22,16 @@
 
 import { ref, computed, watch, onMounted } from 'vue';
 import { useConfig } from '../composables/useConfig';
-import { LOG_LEVELS, TRANSPORT_TYPES, getLogLevelPriority } from '../types/config';
-import type { ServerConfig } from '../types/config';
+import {
+  DEFAULT_TRANSPORT_ADDR,
+  DEFAULT_TRANSPORT_PORT,
+  DEFAULT_TRANSPORT_UDS_PATH,
+  LOG_LEVELS,
+  TRANSPORT_TYPES,
+  UDS_PATH_MAX_LEN,
+  getLogLevelPriority,
+} from '../types/config';
+import type { ServerConfig, TransportConfig, TransportType } from '../types/config';
 
 // -----------------------------------------------------------------------------
 // Global State & Composables
@@ -38,7 +46,22 @@ const { activeConfig, updateServerConfig, closeServerSettings } = useConfig();
 // -----------------------------------------------------------------------------
 // Types & Interfaces
 
-// (none)
+/**
+ * Flat local draft preserving both IPv4 and UDS transport inputs across type switches.
+ */
+interface TransportDraft {
+  type: TransportType;
+  addr: string;
+  port: number;
+  path: string;
+}
+
+/**
+ * Local working draft of ServerConfig with a flat transport form state.
+ */
+type ServerConfigDraft = Omit<ServerConfig, 'transport'> & {
+  transport: TransportDraft;
+};
 
 // -----------------------------------------------------------------------------
 // Constants & Layout
@@ -56,6 +79,8 @@ const PRIVILEGED_PORT_MAX = 1023;
 const TIMEOUT_MS_MIN = 0;
 const TIMEOUT_MS_MAX = 4294967295; // u32::MAX
 
+const UTF8_ENCODER = new TextEncoder();
+
 // -----------------------------------------------------------------------------
 // Local State & Computed
 
@@ -68,10 +93,19 @@ const dialogRef = ref<HTMLDialogElement | null>(null);
 /**
  * Working draft of the server configuration to protect SSOT until Apply is pressed.
  */
-const draft = ref<ServerConfig>({
+const initialTransport = activeConfig.value.server_config.transport;
+
+const draft = ref<ServerConfigDraft>({
   ...activeConfig.value.server_config,
-  transport: { ...activeConfig.value.server_config.transport },
+  transport: {
+    type: initialTransport.type,
+    addr: initialTransport.type === 'uds' ? DEFAULT_TRANSPORT_ADDR : initialTransport.addr,
+    port: initialTransport.type === 'uds' ? DEFAULT_TRANSPORT_PORT : initialTransport.port,
+    path: initialTransport.type === 'uds' ? initialTransport.path : DEFAULT_TRANSPORT_UDS_PATH,
+  },
 });
+
+const isUds = computed(() => draft.value.transport.type === 'uds');
 
 /**
  * Whether file logging is enabled based on directory input.
@@ -84,19 +118,31 @@ const isAddrValid = computed(() => isValidIpv4(draft.value.transport.addr.trim()
 
 const isPortValid = computed(() => isValidPort(draft.value.transport.port));
 
+const isUdsPathValid = computed(() => isValidUdsPath(draft.value.transport.path.trim()));
+
+const isTransportValid = computed(() =>
+  isUds.value ? isUdsPathValid.value : isAddrValid.value && isPortValid.value
+);
+
 const isStartupTimeoutValid = computed(() => isValidTimeoutMs(draft.value.startup_timeout_ms));
 
 const isShutdownTimeoutValid = computed(() => isValidTimeoutMs(draft.value.shutdown_timeout_ms));
 
 const isFormValid = computed(
   () =>
-    isAddrValid.value &&
-    isPortValid.value &&
+    isTransportValid.value &&
     isStartupTimeoutValid.value &&
     isShutdownTimeoutValid.value
 );
 
 // --- Hints with Fixed Height Reservation (Layout Immobility) ---
+
+const hintTransportType = computed(() => {
+  if (isUds.value) {
+    return '* Unix/Linux STREAM socket only';
+  }
+  return '';
+});
 
 const hintAddr = computed(() => {
   if (!isAddrValid.value) {
@@ -113,6 +159,10 @@ const hintPort = computed(() => {
     return '* Ports 1–1023 may require elevated privileges';
   }
   return '';
+});
+
+const hintUdsPath = computed(() => {
+  return formatUdsPathHint(draft.value.transport.path.trim(), isUdsPathValid.value);
 });
 
 const hintStartupTimeout = computed(() => {
@@ -156,6 +206,8 @@ const hintFileLevel = computed(() => {
 // -----------------------------------------------------------------------------
 // Methods & Logic
 
+// --- Validation ---
+
 /**
  * Validates whether the given string is a canonical IPv4 dotted-decimal address.
  */
@@ -171,6 +223,18 @@ const isValidPort = (port: unknown): port is number => {
 };
 
 /**
+ * Validates whether the given trimmed string satisfies UDS socket path rules.
+ * NOTE: Mirrors `TransportConfig::validate` UDS rules in `ritsu-config-rs/src/config.rs`.
+ */
+const isValidUdsPath = (trimmedPath: string): boolean => {
+  return (
+    trimmedPath !== '' &&
+    !trimmedPath.includes('\0') &&
+    getUtf8ByteLength(trimmedPath) <= UDS_PATH_MAX_LEN
+  );
+};
+
+/**
  * Validates whether the given value is an integer timeout in milliseconds within [TIMEOUT_MS_MIN, TIMEOUT_MS_MAX].
  */
 const isValidTimeoutMs = (timeoutMs: unknown): timeoutMs is number => {
@@ -181,6 +245,8 @@ const isValidTimeoutMs = (timeoutMs: unknown): timeoutMs is number => {
     timeoutMs <= TIMEOUT_MS_MAX
   );
 };
+
+// --- Formatting ---
 
 /**
  * Formats a duration in milliseconds to a human-readable string.
@@ -195,6 +261,23 @@ const formatDuration = (totalMs: number): string => {
     const min = (totalMs / 60000).toFixed(1);
     return `${min} min`;
   }
+};
+
+/**
+ * Formats the hint text for the UDS socket path field.
+ */
+const formatUdsPathHint = (trimmedPath: string, isValid: boolean): string => {
+  if (isValid) {
+    return '* Relative paths resolve from config.toml dir';
+  }
+  if (trimmedPath === '') {
+    return 'Enter a Unix domain socket path';
+  }
+  if (trimmedPath.includes('\0')) {
+    return 'Socket path must not contain NUL bytes';
+  }
+  const byteLen = getUtf8ByteLength(trimmedPath);
+  return `Must be <= ${UDS_PATH_MAX_LEN} UTF-8 bytes (got ${byteLen} bytes)`;
 };
 
 /**
@@ -214,6 +297,8 @@ const formatTimeoutHint = (timeoutMs: unknown, isValid: boolean): string => {
   return `(= ${formatDuration(timeoutMs)})`;
 };
 
+// --- Helpers ---
+
 /**
  * Determines whether a console log level option should be disabled.
  */
@@ -222,6 +307,13 @@ const isConsoleLevelDisabled = (level: string): boolean => {
   const filePriority = getLogLevelPriority(draft.value.log_file_level);
   const targetPriority = getLogLevelPriority(level);
   return filePriority !== -1 && targetPriority > filePriority;
+};
+
+/**
+ * Returns the UTF-8 byte length of the given string.
+ */
+const getUtf8ByteLength = (value: string): number => {
+  return UTF8_ENCODER.encode(value).length;
 };
 
 // -----------------------------------------------------------------------------
@@ -239,6 +331,18 @@ const onApply = () => {
     stats = 0;
   }
 
+  const transport: TransportConfig =
+    draft.value.transport.type === 'uds'
+      ? {
+        type: 'uds',
+        path: draft.value.transport.path.trim(),
+      }
+      : {
+        type: draft.value.transport.type,
+        addr: draft.value.transport.addr.trim(),
+        port: draft.value.transport.port,
+      };
+
   updateServerConfig({
     startup_timeout_ms: draft.value.startup_timeout_ms,
     shutdown_timeout_ms: draft.value.shutdown_timeout_ms,
@@ -246,11 +350,7 @@ const onApply = () => {
     log_level: draft.value.log_level,
     log_file_dir: draft.value.log_file_dir.trim(),
     log_file_level: draft.value.log_file_level,
-    transport: {
-      type: draft.value.transport.type,
-      addr: draft.value.transport.addr.trim(),
-      port: draft.value.transport.port,
-    },
+    transport,
   });
   closeServerSettings();
 };
@@ -303,27 +403,40 @@ onMounted(() => {
                   {{ t.toUpperCase() }}
                 </option>
               </select>
-              <div class="field-hint"></div>
+              <div class="field-hint">{{ hintTransportType }}</div>
             </div>
           </div>
 
-          <div class="form-group">
-            <label class="rt-input-label">Address</label>
-            <div class="input-wrapper">
-              <input type="text" v-model="draft.transport.addr" placeholder="e.g. 127.0.0.1" class="rt-input"
-                :class="{ 'is-invalid': !isAddrValid }" />
-              <div class="field-hint" :class="{ 'is-error': !isAddrValid }">{{ hintAddr }}</div>
+          <template v-if="!isUds">
+            <div class="form-group">
+              <label class="rt-input-label">Address</label>
+              <div class="input-wrapper">
+                <input type="text" v-model="draft.transport.addr" placeholder="e.g. 127.0.0.1" class="rt-input"
+                  :class="{ 'is-invalid': !isAddrValid }" />
+                <div class="field-hint" :class="{ 'is-error': !isAddrValid }">{{ hintAddr }}</div>
+              </div>
             </div>
-          </div>
 
-          <div class="form-group">
-            <label class="rt-input-label">Port</label>
-            <div class="input-wrapper">
-              <input type="number" v-model.number="draft.transport.port" min="1" max="65535" step="1" required
-                class="rt-input" :class="{ 'is-invalid': !isPortValid }" />
-              <div class="field-hint" :class="{ 'is-error': !isPortValid }">{{ hintPort }}</div>
+            <div class="form-group">
+              <label class="rt-input-label">Port</label>
+              <div class="input-wrapper">
+                <input type="number" v-model.number="draft.transport.port" min="1" max="65535" step="1" required
+                  class="rt-input" :class="{ 'is-invalid': !isPortValid }" />
+                <div class="field-hint" :class="{ 'is-error': !isPortValid }">{{ hintPort }}</div>
+              </div>
             </div>
-          </div>
+          </template>
+
+          <template v-else>
+            <div class="form-group">
+              <label class="rt-input-label">Socket Path</label>
+              <div class="input-wrapper">
+                <input type="text" v-model="draft.transport.path" placeholder="e.g. /tmp/ritsu.sock" class="rt-input"
+                  :class="{ 'is-invalid': !isUdsPathValid }" />
+                <div class="field-hint" :class="{ 'is-error': !isUdsPathValid }">{{ hintUdsPath }}</div>
+              </div>
+            </div>
+          </template>
 
           <div class="dialog-section-header">Fail-Safe</div>
 

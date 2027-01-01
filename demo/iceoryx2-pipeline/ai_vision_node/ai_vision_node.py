@@ -27,7 +27,7 @@ import iceoryx2 as iox2
 _REPO_ROOT: Path = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_REPO_ROOT / "ritsu-client-py"))
 
-from ritsu_client import ResponseType, RitsuClient  # noqa: E402
+from ritsu_client import ResponseType, RitsuClient, UdpEndpoint  # noqa: E402
 
 # ------------------------------------------------------------------------------
 # Ritsu Scheduler Constants
@@ -258,7 +258,8 @@ def main() -> int:
     )
     vision_publisher: iox2.Publisher = vision_service.publisher_builder().create()
 
-    client: RitsuClient = RitsuClient(HOST, PORT, CLIENT_ID, INTERVAL_SEC, STARTUP_WAIT_SEC)
+    endpoint: UdpEndpoint = UdpEndpoint(HOST, PORT)
+    client: RitsuClient = RitsuClient(endpoint, CLIENT_ID, INTERVAL_SEC, STARTUP_WAIT_SEC)
     if not client.join():
         print(f"[{NODE_NAME}] Failed to join server at {HOST}:{PORT}", flush=True)
         wait_for_enter()
@@ -301,9 +302,10 @@ def main() -> int:
                     sample = drain_latest_sample(camera_subscriber)
                     frame: SensorResult | None = None
                     if sample is not None:
-                        frame = sample.payload().contents
-                        src_cycle = int(frame.header.cycle)
-                        e2e_us = max(0, (time.time_ns() // 1000) - int(frame.header.timestamp_us))
+                        borrowed_frame: SensorResult = sample.payload().contents
+                        src_cycle = int(borrowed_frame.header.cycle)
+                        e2e_us = max(0, (time.time_ns() // 1000) - int(borrowed_frame.header.timestamp_us))
+                        frame = borrowed_frame
                     ipc_read_us = (time.perf_counter_ns() - read_start_ns) / 1000.0
 
                     # Dispatch normal inference vs. lightweight fallback based on freshness and status.

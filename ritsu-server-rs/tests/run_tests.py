@@ -21,13 +21,14 @@ import argparse
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import time
 from typing import BinaryIO
 
-from scenarios import CheckResult, RunArtifacts, SCENARIOS, Scenario
+from scenarios import CheckResult, ClientSpec, RunArtifacts, SCENARIOS, Scenario
 
 
 # ==============================================================================
@@ -44,6 +45,17 @@ SCRIPT_DIR: Path = Path(__file__).resolve().parent
 PROJECT_ROOT: Path = SCRIPT_DIR.parent.parent
 CLIENT_SCRIPT: Path = PROJECT_ROOT / "ritsu-client-py" / "ritsu_client.py"
 LOG_ROOT: Path = SCRIPT_DIR / "test_logs"
+
+ALL_TRANSPORTS: tuple[str, ...] = ("udp", "tcp", "uds")
+WINDOWS_TRANSPORTS: tuple[str, ...] = ("udp", "tcp")
+UDS_TEST_SOCKET_PATH: str = "./ritsu.sock"
+UDS_TEST_SOCKET_FILENAME: str = "ritsu.sock"
+TRANSPORT_HEADER_PATTERN: re.Pattern[str] = re.compile(
+    r"^\s*\[\s*server_config\.transport\s*\]\s*(?:#.*)?$"
+)
+TABLE_HEADER_PATTERN: re.Pattern[str] = re.compile(
+    r"^\s*\[\[?[^\[\]\r\n]+\]\]?\s*(?:#.*)?$"
+)
 
 ANSI_RESET: str = "0"
 ANSI_RED: str = "31"
@@ -140,6 +152,16 @@ def _build_server(mode: str, color_enabled: bool) -> bool:
     return True
 
 
+def _resolve_transports(transport_arg: str) -> tuple[tuple[str, ...], str | None]:
+    """Resolve the --transport CLI option into an ordered tuple of transports for this OS."""
+    if transport_arg == "all":
+        transports = WINDOWS_TRANSPORTS if sys.platform == "win32" else ALL_TRANSPORTS
+        return transports, None
+    if transport_arg == "uds" and sys.platform == "win32":
+        return (), "UDS transport tests are only supported on Unix platforms."
+    return (transport_arg,), None
+
+
 def _select_scenarios(filters: list[str]) -> tuple[list[Scenario], list[str]]:
     """Filter registered scenarios by case-insensitive substring match."""
     if not filters:
@@ -184,26 +206,109 @@ def _terminate_process(proc: subprocess.Popen[bytes]) -> None:
             pass
 
 
-def _prepare_log_dir(scenario: Scenario) -> Path:
-    """Recreate an isolated working and log directory with config.toml for the scenario."""
-    log_dir = LOG_ROOT / scenario.name
+def _render_config_for_transport(
+    template_text: str,
+    transport: str,
+    server_port: int,
+) -> str:
+    """Replace the [server_config.transport] table range in a TOML template for the target transport."""
+    if transport in ("udp", "tcp"):
+        replacement = (
+            "[server_config.transport]\n"
+            f'type = "{transport}"\n'
+            'addr = "127.0.0.1"\n'
+            f"port = {server_port}\n"
+        )
+    elif transport == "uds":
+        replacement = (
+            "[server_config.transport]\n"
+            'type = "uds"\n'
+            f'path = "{UDS_TEST_SOCKET_PATH}"\n'
+        )
+    else:
+        raise ValueError(f"Unsupported transport: {transport}")
+
+    # Locate the unique [server_config.transport] header line.
+    lines = template_text.splitlines(keepends=True)
+    header_indices = [
+        idx
+        for idx, line in enumerate(lines)
+        if TRANSPORT_HEADER_PATTERN.match(line.rstrip("\r\n"))
+    ]
+    if len(header_indices) != 1:
+        raise ValueError(
+            f"Expected exactly 1 [server_config.transport] section in template, "
+            f"found {len(header_indices)}"
+        )
+
+    # Extend the replacement range to the next table header or end of file.
+    start_idx = header_indices[0]
+    end_idx = len(lines)
+    for idx in range(start_idx + 1, len(lines)):
+        if TABLE_HEADER_PATTERN.match(lines[idx].rstrip("\r\n")):
+            end_idx = idx
+            break
+
+    # Keep a single blank line before a subsequent table header.
+    if end_idx < len(lines):
+        replacement += "\n"
+
+    return "".join([*lines[:start_idx], replacement, *lines[end_idx:]])
+
+
+def _prepare_log_dir(scenario: Scenario, transport: str) -> Path:
+    """Recreate an isolated working and log directory with a transport-specific config.toml."""
+    log_dir = LOG_ROOT / transport / scenario.name
     if log_dir.exists():
         shutil.rmtree(log_dir)
     log_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(SCRIPT_DIR / scenario.config_template, log_dir / "config.toml")
+    template_text = (SCRIPT_DIR / scenario.config_template).read_text(encoding="utf-8")
+    rendered_config = _render_config_for_transport(template_text, transport, scenario.server_port)
+    (log_dir / "config.toml").write_text(rendered_config, encoding="utf-8")
     return log_dir
+
+
+def _build_client_cmd(spec: ClientSpec, scenario: Scenario, transport: str) -> list[str]:
+    """Construct the Python test client command line for the target transport."""
+    cmd = [
+        sys.executable,
+        "-u",
+        str(CLIENT_SCRIPT),
+        "--transport",
+        transport,
+        "--client-id",
+        str(spec.client_id),
+        "--interval-sec",
+        f"{spec.interval_sec:.3f}",
+        "--startup-wait-sec",
+        f"{spec.startup_wait_sec:.3f}",
+        "--proc-time-sec",
+        f"{spec.proc_time_sec:.3f}",
+        "--proc-count",
+        str(spec.proc_count),
+    ]
+    if transport in ("udp", "tcp"):
+        cmd.extend(["--port", str(scenario.server_port)])
+    elif transport == "uds":
+        cmd.extend(["--uds-path", UDS_TEST_SOCKET_PATH])
+    else:
+        raise ValueError(f"Unsupported transport: {transport}")
+    return cmd
 
 
 def _run_scenario(
     scenario: Scenario,
+    transport: str,
     server_bin: Path,
     color_enabled: bool,
 ) -> tuple[ScenarioOutcome, str]:
-    """Execute one E2E scenario, collect logs, and run scenario verification."""
+    """Execute one E2E scenario for a transport, collect logs, and run scenario verification."""
     start_time = time.monotonic()
-    log_dir = _prepare_log_dir(scenario)
+    case_label = f"{scenario.name} ({transport})"
+    log_dir = _prepare_log_dir(scenario, transport)
     server_log_path = log_dir / "server.log"
     server_stdout_path = log_dir / "server_stdout.log"
+    uds_socket_path = (log_dir / UDS_TEST_SOCKET_FILENAME) if transport == "uds" else None
 
     open_handles: list[BinaryIO] = []
     client_procs: list[tuple[int, subprocess.Popen[bytes]]] = []
@@ -213,7 +318,7 @@ def _run_scenario(
     server_timed_out = False
     client_exit_codes: dict[int, int | None] = {}
 
-    print(f"[INFO] [{scenario.name}] Starting Ritsu Server...")
+    print(f"[INFO] [{case_label}] Starting Ritsu Server...")
 
     try:
         # Open server log redirection handles and launch ritsu-server.
@@ -236,7 +341,7 @@ def _run_scenario(
             server_exit_code = early_code
         else:
             # Launch all configured Python test clients with unbuffered UTF-8 output.
-            print(f"[INFO] [{scenario.name}] Starting Clients ({len(scenario.clients)})...")
+            print(f"[INFO] [{case_label}] Starting Clients ({len(scenario.clients)})...")
             client_env = {**os.environ, "PYTHONUTF8": "1"}
             for spec in scenario.clients:
                 c_out = (log_dir / f"client_{spec.client_id}.log").open("wb")
@@ -244,23 +349,7 @@ def _run_scenario(
                 c_err = (log_dir / f"client_{spec.client_id}_err.log").open("wb")
                 open_handles.append(c_err)
 
-                client_cmd = [
-                    sys.executable,
-                    "-u",
-                    str(CLIENT_SCRIPT),
-                    "--client-id",
-                    str(spec.client_id),
-                    "--interval-sec",
-                    f"{spec.interval_sec:.3f}",
-                    "--startup-wait-sec",
-                    f"{spec.startup_wait_sec:.3f}",
-                    "--port",
-                    str(scenario.server_port),
-                    "--proc-time-sec",
-                    f"{spec.proc_time_sec:.3f}",
-                    "--proc-count",
-                    str(spec.proc_count),
-                ]
+                client_cmd = _build_client_cmd(spec, scenario, transport)
                 proc = subprocess.Popen(
                     client_cmd,
                     cwd=log_dir,
@@ -272,7 +361,7 @@ def _run_scenario(
 
             # Wait for the server to finish its lifecycle and exit cleanly.
             print(
-                f"[INFO] [{scenario.name}] Waiting for server exit (timeout={scenario.timeout_sec:.1f}s)...")
+                f"[INFO] [{case_label}] Waiting for server exit (timeout={scenario.timeout_sec:.1f}s)...")
             try:
                 server_exit_code = server_proc.wait(timeout=scenario.timeout_sec)
             except subprocess.TimeoutExpired:
@@ -320,6 +409,8 @@ def _run_scenario(
             client_err_logs[spec.client_id] = ""
 
     artifacts = RunArtifacts(
+        transport=transport,
+        uds_socket_path=uds_socket_path,
         server_log_path=server_log_path,
         server_log_lines=server_log_lines,
         server_exit_code=server_exit_code,
@@ -332,15 +423,15 @@ def _run_scenario(
     duration_sec = time.monotonic() - start_time
 
     if check.passed:
-        print(_colorize(f"[PASS] [{scenario.name}] {check.message}", ANSI_GREEN, color_enabled))
+        print(_colorize(f"[PASS] [{case_label}] {check.message}", ANSI_GREEN, color_enabled))
     else:
         print(
-            _colorize(f"[FAIL] [{scenario.name}] Test failed: {check.message}", ANSI_RED, color_enabled))
+            _colorize(f"[FAIL] [{case_label}] Test failed: {check.message}", ANSI_RED, color_enabled))
         print(
-            _colorize(f"[FAIL] [{scenario.name}] Log directory: {log_dir}", ANSI_YELLOW, color_enabled))
+            _colorize(f"[FAIL] [{case_label}] Log directory: {log_dir}", ANSI_YELLOW, color_enabled))
 
     outcome = ScenarioOutcome(
-        name=scenario.name,
+        name=case_label,
         passed=check.passed,
         duration_sec=duration_sec,
         message=check.message,
@@ -399,6 +490,12 @@ def _parse_args() -> argparse.Namespace:
         description="Cross-platform E2E test runner for ritsu-server",
     )
     parser.add_argument(
+        "--transport",
+        choices=("all", "udp", "tcp", "uds"),
+        default="all",
+        help="Transport protocol to test (default: all supported on this OS)",
+    )
+    parser.add_argument(
         "--mode",
         choices=("debug", "release"),
         default="debug",
@@ -438,6 +535,11 @@ def main() -> int:
 
     color_enabled = _supports_color()
 
+    transports, transport_error = _resolve_transports(args.transport)
+    if transport_error is not None:
+        print(_colorize(f"[FAIL] {transport_error}", ANSI_RED, color_enabled))
+        return 1
+
     selected, unmatched = _select_scenarios(args.filters)
     if unmatched:
         joined = ", ".join(unmatched)
@@ -462,15 +564,19 @@ def main() -> int:
 
     outcomes: list[ScenarioOutcome] = []
     try:
-        for scenario in selected:
-            print("")
-            print(_colorize("==================================================", ANSI_YELLOW, color_enabled))
-            print(_colorize(f"Running Test: {scenario.name}", ANSI_YELLOW, color_enabled))
-            print(_colorize("==================================================", ANSI_YELLOW, color_enabled))
-            outcome, log_text = _run_scenario(scenario, server_bin, color_enabled)
-            if args.show_log or not outcome.passed:
-                _print_server_log(scenario.name, log_text, color_enabled)
-            outcomes.append(outcome)
+        for transport in transports:
+            for scenario in selected:
+                case_label = f"{scenario.name} ({transport})"
+                print("")
+                print(_colorize("==================================================",
+                      ANSI_YELLOW, color_enabled))
+                print(_colorize(f"Running Test: {case_label}", ANSI_YELLOW, color_enabled))
+                print(_colorize("==================================================",
+                      ANSI_YELLOW, color_enabled))
+                outcome, log_text = _run_scenario(scenario, transport, server_bin, color_enabled)
+                if args.show_log or not outcome.passed:
+                    _print_server_log(case_label, log_text, color_enabled)
+                outcomes.append(outcome)
     except KeyboardInterrupt:
         print("")
         print(_colorize("[FAIL] Interrupted by user.", ANSI_RED, color_enabled))

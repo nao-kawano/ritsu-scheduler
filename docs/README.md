@@ -36,6 +36,8 @@ Internal architecture, protocol definitions, and operational specifications.
 - [State Management](./specs/state-management.md)
   - State management in the client and server.
 - [UDP Packet Loss Recovery](./specs/udp-packet-loss.md)
-  - Retransmission control, duplicate discard, and idempotency behavior for packet loss scenarios.
+  - Retransmission control, duplicate discard, and idempotency behavior for packet loss scenarios (UDP).
+- [Stream Framing](./specs/stream-framing.md)
+  - LF-delimited wire framing, connection lifecycle, and timeout behavior for stream transports (TCP / UDS).
 - [Logging Guidelines](./specs/logging.md)
   - Standards for server logs, visualization support, and log rotation.

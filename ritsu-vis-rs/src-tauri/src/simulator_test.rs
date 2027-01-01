@@ -632,36 +632,115 @@ fn test_simulate_plan_empty_and_invalid_return_none_stats() {
 }
 
 #[test]
+fn test_simulate_plan_valid_transports() {
+    init_test_logger();
+
+    let transports = vec![
+        ritsu_config::TransportConfig::Udp {
+            addr: "127.0.0.1".to_string(),
+            port: 7878,
+        },
+        ritsu_config::TransportConfig::Tcp {
+            addr: "127.0.0.1".to_string(),
+            port: 7878,
+        },
+        ritsu_config::TransportConfig::Uds {
+            path: "./ritsu.sock".to_string(),
+        },
+        ritsu_config::TransportConfig::Uds {
+            path: "a".repeat(ritsu_config::UDS_PATH_MAX_LEN),
+        },
+    ];
+
+    for transport in transports {
+        let mut cfg = create_config(vec![
+            ClientConfig::builder(1, 1)
+                .expected_duration_ms(10)
+                .build()
+                .unwrap(),
+        ]);
+        cfg.server_config.transport = transport;
+        let result = simulate_plan(cfg).expect("Expected valid transport to simulate");
+        assert!(result.config_errors.is_empty());
+        assert_eq!(result.executions.len(), 2);
+    }
+}
+
+#[test]
 fn test_simulate_plan_invalid_server_config_returns_err() {
     init_test_logger();
 
-    // Invalid IPv4 address -> Err with server validation message.
-    let mut bad_addr_cfg = create_config(vec![
-        ClientConfig::builder(1, 1)
-            .expected_duration_ms(10)
-            .build()
-            .unwrap(),
-    ]);
-    bad_addr_cfg.server_config.transport = ritsu_config::TransportConfig::Udp {
-        addr: "not-an-ip".to_string(),
-        port: 7878,
-    };
-    let err = simulate_plan(bad_addr_cfg).unwrap_err();
-    assert!(err.contains("Invalid IPv4 address"));
+    let invalid_transports = vec![
+        (
+            ritsu_config::TransportConfig::Udp {
+                addr: "not-an-ip".to_string(),
+                port: 7878,
+            },
+            "Invalid IPv4 address",
+        ),
+        (
+            ritsu_config::TransportConfig::Udp {
+                addr: "127.0.0.1".to_string(),
+                port: 0,
+            },
+            "Port must be between 1 and 65535",
+        ),
+        (
+            ritsu_config::TransportConfig::Tcp {
+                addr: "not-an-ip".to_string(),
+                port: 7878,
+            },
+            "Invalid IPv4 address",
+        ),
+        (
+            ritsu_config::TransportConfig::Tcp {
+                addr: "127.0.0.1".to_string(),
+                port: 0,
+            },
+            "Port must be between 1 and 65535",
+        ),
+        (
+            ritsu_config::TransportConfig::Uds {
+                path: String::new(),
+            },
+            "UDS socket path must not be empty",
+        ),
+        (
+            ritsu_config::TransportConfig::Uds {
+                path: "   ".to_string(),
+            },
+            "UDS socket path must not be empty",
+        ),
+        (
+            ritsu_config::TransportConfig::Uds {
+                path: "/tmp/ritsu\0.sock".to_string(),
+            },
+            "UDS socket path must not contain NUL bytes",
+        ),
+        (
+            ritsu_config::TransportConfig::Uds {
+                path: "a".repeat(ritsu_config::UDS_PATH_MAX_LEN + 1),
+            },
+            "UDS socket path exceeds maximum length",
+        ),
+    ];
 
-    // Port 0 -> Err.
-    let mut zero_port_cfg = create_config(vec![
-        ClientConfig::builder(1, 1)
-            .expected_duration_ms(10)
-            .build()
-            .unwrap(),
-    ]);
-    zero_port_cfg.server_config.transport = ritsu_config::TransportConfig::Udp {
-        addr: "127.0.0.1".to_string(),
-        port: 0,
-    };
-    let err = simulate_plan(zero_port_cfg).unwrap_err();
-    assert!(err.contains("Port must be between 1 and 65535"));
+    for (transport, expected_err) in invalid_transports {
+        let mut cfg = create_config(vec![
+            ClientConfig::builder(1, 1)
+                .expected_duration_ms(10)
+                .build()
+                .unwrap(),
+        ]);
+        cfg.server_config.transport = transport;
+        let err = simulate_plan(cfg).unwrap_err();
+        assert!(
+            err.contains(expected_err),
+            "Expected error containing {:?}, got {:?}",
+            expected_err,
+            err
+        );
+    }
 
     // cycle_time_ms == 0 -> Err even when client_configs is empty.
     let mut zero_cycle_cfg = create_config(Vec::new());

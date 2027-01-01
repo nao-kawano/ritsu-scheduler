@@ -32,14 +32,27 @@ log_file_level = "debug"    # Capture detailed transition metrics to file
 
 # [server_config.transport] - Server communication transport settings
 # ------------------------------------------------------------------------------
-# type:                 (string) Transport protocol ("udp").
-# addr:                 (string) Bind IPv4 address (e.g. "127.0.0.1", "0.0.0.0").
-# port:                 (u16) UDP port to listen for client connections (1-65535).
+# type:                 (string) Transport protocol ("udp", "tcp", "uds").
+# addr:                 (string, udp/tcp) Bind IPv4 address (e.g. "127.0.0.1", "0.0.0.0").
+# port:                 (u16, udp/tcp) Port to listen for client connections (1-65535).
+# path:                 (string, uds) Unix Domain Socket path (Unix/Linux SOCK_STREAM;
+#                       relative to config file; <= 103 UTF-8 bytes).
 # ------------------------------------------------------------------------------
 [server_config.transport]
-type = "udp"               # Transport protocol
+type = "udp"               # Transport protocol ("udp", "tcp", "uds")
 addr = "127.0.0.1"         # Bind IPv4 address (use "0.0.0.0" for external access)
 port = 7878                # Standard port for Ritsu communication (1-65535)
+
+# Example (TCP):
+# [server_config.transport]
+# type = "tcp"
+# addr = "127.0.0.1"
+# port = 7878
+
+# Example (UDS, Unix/Linux only):
+# [server_config.transport]
+# type = "uds"
+# path = "/tmp/ritsu.sock"
 
 
 # [[client_configs]] - Individual client settings

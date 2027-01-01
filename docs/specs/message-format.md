@@ -28,6 +28,11 @@ Key:
   - "cid": Client ID (e.g. "001"). Used with "reason=ClientExit" or "reason=FailSafe" to specify the client that triggered the shutdown.
 ```
 
+- **Character Restrictions**: Message strings (including `Extras` keys and values) must **not** contain CR (`\r`, `0x0D`) or LF (`\n`, `0x0A`). This constraint applies uniformly across both UDP and stream transports.
+- **Transport Framing**:
+  - **UDP**: Each message is sent as a single datagram (up to 512 bytes).
+  - **Stream (TCP / UDS)**: Each message is terminated by a single LF (`\n`, `0x0A`) byte (up to 513 bytes on the wire). See [Stream Framing](./stream-framing.md) for details.
+
 ## MessageType
 
 MessageType is divided into requests from the client and responses from the server.
@@ -84,8 +89,8 @@ MessageType is divided into requests from the client and responses from the serv
   - Different IDs are assigned to different requests (e.g., incrementing).
 - The server includes the ID of the corresponding request in the response.
 - The client checks the ID in the response:
-  - Discards responses that do not match the expected response.
-  - This allows discarding duplicate responses from previous requests when the sequence has advanced.
+  - On UDP, responses that do not match the expected ID are discarded (see [UDP Packet Loss Recovery](./udp-packet-loss.md)). This allows discarding duplicate responses from previous requests when the sequence has advanced.
+  - On stream transports (TCP / UDS), a mismatched `MessageID` or `ClientID` indicates desynchronization and triggers immediate connection closure (see [Stream Framing](./stream-framing.md)).
 
 - NOTE:
   - Messages are exchanged sequentially, one at a time.

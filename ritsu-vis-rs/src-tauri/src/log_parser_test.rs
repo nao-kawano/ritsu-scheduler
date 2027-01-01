@@ -65,6 +65,33 @@ fn build_synthetic_log(stat_lines: &str) -> String {
     format!("{}{}", MINIMAL_CONFIG_HEADER, stat_lines)
 }
 
+/// Builds a synthetic log string with custom `[server_config.transport]` TOML lines.
+fn build_synthetic_log_with_transport(transport_toml_lines: &[&str], stat_lines: &str) -> String {
+    let mut log = String::from(concat!(
+        "2026/09/06 00:00:00.000000 [INFO ] main - <CONFIG> [server_config]\n",
+        "2026/09/06 00:00:00.001000 [INFO ] main - <CONFIG> cycle_time_ms = 50\n",
+        "2026/09/06 00:00:00.002000 [INFO ] main - <CONFIG> stats_interval_cycle = 0\n",
+        "2026/09/06 00:00:00.003000 [INFO ] main - <CONFIG> [server_config.transport]\n",
+    ));
+    for line in transport_toml_lines {
+        log.push_str(&format!(
+            "2026/09/06 00:00:00.004000 [INFO ] main - <CONFIG> {}\n",
+            line
+        ));
+    }
+    log.push_str(concat!(
+        "2026/09/06 00:00:00.007000 [INFO ] main - <CONFIG> [[client_configs]]\n",
+        "2026/09/06 00:00:00.008000 [INFO ] main - <CONFIG> client_id = 1\n",
+        "2026/09/06 00:00:00.009000 [INFO ] main - <CONFIG> start_cycle = 0\n",
+        "2026/09/06 00:00:00.010000 [INFO ] main - <CONFIG> interval = 1\n",
+        "2026/09/06 00:00:00.011000 [INFO ] main - <CONFIG> offset = 0\n",
+        "2026/09/06 00:00:00.012000 [INFO ] main - <CONFIG> depends = []\n",
+        "2026/09/06 00:00:00.013000 [INFO ] main - <CONFIG> expected_duration_ms = 10\n",
+    ));
+    log.push_str(stat_lines);
+    log
+}
+
 /// Parses an in-memory log string for unit testing.
 fn parse_log_str(content: &str) -> Result<LogStore, String> {
     parse_log(content.as_bytes())
@@ -158,6 +185,43 @@ fn test_is_abort_event_and_parse_abort_reason() {
     );
 }
 
+/// Validates parsing of embedded `<CONFIG>` transport sections for UDP, TCP, and UDS.
+#[test]
+fn test_parse_embedded_config_transports() {
+    let stat_line =
+        "2026/09/06 00:00:00.100000 [DEBUG] process_running - <STAT> CYC:000000000000 START\n";
+
+    let cases: Vec<(&[&str], ritsu_config::TransportConfig)> = vec![
+        (
+            &["type = \"udp\"", "addr = \"127.0.0.1\"", "port = 7901"],
+            ritsu_config::TransportConfig::Udp {
+                addr: "127.0.0.1".to_string(),
+                port: 7901,
+            },
+        ),
+        (
+            &["type = \"tcp\"", "addr = \"127.0.0.1\"", "port = 7902"],
+            ritsu_config::TransportConfig::Tcp {
+                addr: "127.0.0.1".to_string(),
+                port: 7902,
+            },
+        ),
+        (
+            &["type = \"uds\"", "path = \"./ritsu.sock\""],
+            ritsu_config::TransportConfig::Uds {
+                path: "./ritsu.sock".to_string(),
+            },
+        ),
+    ];
+
+    for (transport_lines, expected) in cases {
+        let log = build_synthetic_log_with_transport(transport_lines, stat_line);
+        let store = parse_log_str(&log)
+            .unwrap_or_else(|e| panic!("Failed to parse {:?} embedded config: {}", expected, e));
+        assert_eq!(store.summary.config.server_config.transport, expected);
+    }
+}
+
 /// Validates error reporting when configuration header is missing.
 #[test]
 fn test_parse_error_missing_config() {
@@ -171,25 +235,43 @@ fn test_parse_error_missing_config() {
 /// Validates error reporting when embedded server transport configuration is invalid.
 #[test]
 fn test_parse_error_invalid_server_config() {
-    let log_invalid_transport = r#"2026/09/06 00:00:00.000000 [INFO ] main - <CONFIG> [server_config]
-2026/09/06 00:00:00.001000 [INFO ] main - <CONFIG> cycle_time_ms = 50
-2026/09/06 00:00:00.002000 [INFO ] main - <CONFIG> stats_interval_cycle = 0
-2026/09/06 00:00:00.003000 [INFO ] main - <CONFIG> [server_config.transport]
-2026/09/06 00:00:00.004000 [INFO ] main - <CONFIG> type = "udp"
-2026/09/06 00:00:00.005000 [INFO ] main - <CONFIG> addr = "invalid-ip"
-2026/09/06 00:00:00.006000 [INFO ] main - <CONFIG> port = 0
-2026/09/06 00:00:00.007000 [INFO ] main - <CONFIG> [[client_configs]]
-2026/09/06 00:00:00.008000 [INFO ] main - <CONFIG> client_id = 1
-2026/09/06 00:00:00.009000 [INFO ] main - <CONFIG> start_cycle = 0
-2026/09/06 00:00:00.010000 [INFO ] main - <CONFIG> interval = 1
-2026/09/06 00:00:00.011000 [INFO ] main - <CONFIG> offset = 0
-2026/09/06 00:00:00.012000 [INFO ] main - <CONFIG> depends = []
-2026/09/06 00:00:00.013000 [INFO ] main - <CONFIG> expected_duration_ms = 10
-2026/09/06 00:00:00.100000 [DEBUG] process_running - <STAT> CYC:000000000000 START
-"#;
-    let result = parse_log_str(log_invalid_transport);
-    let err = result.expect_err("Expected invalid embedded server config to fail");
-    assert!(err.contains("[ServerConfig]"));
+    let stat_line =
+        "2026/09/06 00:00:00.100000 [DEBUG] process_running - <STAT> CYC:000000000000 START\n";
+    let over_limit_path = format!(
+        "path = \"{}\"",
+        "a".repeat(ritsu_config::UDS_PATH_MAX_LEN + 1)
+    );
+
+    let cases: Vec<(&str, Vec<&str>)> = vec![
+        (
+            "udp invalid ip and port",
+            vec!["type = \"udp\"", "addr = \"invalid-ip\"", "port = 0"],
+        ),
+        (
+            "tcp invalid ip and port",
+            vec!["type = \"tcp\"", "addr = \"invalid-ip\"", "port = 0"],
+        ),
+        ("uds empty path", vec!["type = \"uds\"", "path = \"\""]),
+        (
+            "uds path exceeding max length",
+            vec!["type = \"uds\"", over_limit_path.as_str()],
+        ),
+    ];
+
+    for (label, transport_lines) in cases {
+        let log = build_synthetic_log_with_transport(&transport_lines, stat_line);
+        let result = parse_log_str(&log);
+        let err = match result {
+            Ok(_) => panic!("Expected invalid config ({}) to fail", label),
+            Err(e) => e,
+        };
+        assert!(
+            err.contains("[ServerConfig]"),
+            "Expected [ServerConfig] error for {}, got {:?}",
+            label,
+            err
+        );
+    }
 }
 
 /* -------------------------------------------------------------------------- */

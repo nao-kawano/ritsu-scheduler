@@ -25,7 +25,7 @@ import time
 _REPO_ROOT: Path = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_REPO_ROOT / "ritsu-client-py"))
 
-from ritsu_client import ResponseType, RitsuClient  # noqa: E402
+from ritsu_client import ResponseType, RitsuClient, UdpEndpoint  # noqa: E402
 
 # ------------------------------------------------------------------------------
 # Ritsu Scheduler Constants
@@ -70,13 +70,8 @@ def wait_for_enter() -> None:
 # ------------------------------------------------------------------------------
 def main() -> int:
     """Initialize RitsuClient and execute the AI vision control loop."""
-    client: RitsuClient = RitsuClient(
-        HOST,
-        PORT,
-        CLIENT_ID,
-        INTERVAL_SEC,
-        STARTUP_WAIT_SEC,
-    )
+    endpoint: UdpEndpoint = UdpEndpoint(HOST, PORT)
+    client: RitsuClient = RitsuClient(endpoint, CLIENT_ID, INTERVAL_SEC, STARTUP_WAIT_SEC)
 
     if not client.join():
         print(f"[{NODE_NAME}] Failed to join server at {HOST}:{PORT}", flush=True)

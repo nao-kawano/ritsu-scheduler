@@ -270,6 +270,44 @@ fn test_message_from_str_errors() {
 }
 
 #[test]
+fn test_message_from_str_exact_max_len() {
+    let prefix = "READY@1:000,";
+    let msg = format!("{prefix}{}", "a".repeat(MESSAGE_LEN_MAX - prefix.len()));
+    assert_eq!(msg.len(), MESSAGE_LEN_MAX);
+
+    let parsed = Message::from_str(&msg).unwrap();
+    assert_eq!(parsed.mtype, MessageType::Ready);
+    assert_eq!(parsed.mid, 1);
+    assert_eq!(parsed.cid, 0);
+    assert_eq!(parsed.extras.len(), 1);
+    assert_eq!(parsed.extras[0].0.len(), MESSAGE_LEN_MAX - prefix.len());
+    assert_eq!(parsed.extras[0].1, "");
+}
+
+#[test]
+fn test_message_from_str_rejects_line_breaks() {
+    let cases = [
+        "READY\r@1:001",
+        "READY\n@1:001",
+        "READY@1:001\r",
+        "READY@1:001\n",
+        "JOIN@1:001,ver\rsion=1",
+        "JOIN@1:001,ver\nsion=1",
+        "JOIN@1:001,version=1\r",
+        "JOIN@1:001,version=1\n",
+        "\r",
+        "\n",
+    ];
+    for input in cases {
+        assert_eq!(
+            Message::from_str(input),
+            Err(ParseError::InvalidCharacter),
+            "expected InvalidCharacter for {input:?}"
+        );
+    }
+}
+
+#[test]
 fn test_message_to_str_no_extras() {
     let message = Message {
         mtype: MessageType::Ready,
@@ -332,4 +370,41 @@ fn test_message_to_str_too_long() {
     };
     assert!(message.to_str().is_err());
     assert_eq!(message.to_str().unwrap_err(), ParseError::MessageTooLong);
+}
+
+#[test]
+fn test_message_to_str_exact_max_len() {
+    let prefix_len = "EXIT@0:999,k=".len();
+    let value = "a".repeat(MESSAGE_LEN_MAX - prefix_len);
+    let message = Message {
+        mtype: MessageType::Exit,
+        mid: 0,
+        cid: 999,
+        extras: vec![("k".to_string(), value)],
+    };
+    let encoded = message.to_str().unwrap();
+    assert_eq!(encoded.len(), MESSAGE_LEN_MAX);
+}
+
+#[test]
+fn test_message_to_str_rejects_line_breaks() {
+    let cases = [
+        ("key\r", "val"),
+        ("key\n", "val"),
+        ("key", "val\r"),
+        ("key", "val\n"),
+    ];
+    for (k, v) in cases {
+        let message = Message {
+            mtype: MessageType::Join,
+            mid: 1,
+            cid: 1,
+            extras: vec![(k.to_string(), v.to_string())],
+        };
+        assert_eq!(
+            message.to_str(),
+            Err(ParseError::InvalidCharacter),
+            "expected InvalidCharacter for ({k:?}, {v:?})"
+        );
+    }
 }

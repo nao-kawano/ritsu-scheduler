@@ -15,141 +15,29 @@
 #[cfg(test)]
 use super::*;
 
+use ritsu_message::MESSAGE_LEN_MAX;
+use ritsu_message::framing::{DecodeStatus, StreamDecoder, encode_frame};
+
+use std::collections::VecDeque;
+use std::io::{Read, Write};
+use std::net::{TcpListener, UdpSocket};
+#[cfg(unix)]
+use std::os::unix::net::UnixListener;
+#[cfg(unix)]
+use std::path::PathBuf;
+use std::str;
+#[cfg(unix)]
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
-struct MockResponse {
-    response: Message,
-    delay_sec: f64,
-    auto_id: bool,
-    immediate_followup: bool,
-}
+// -----
+// Test helpers.
 
-impl MockResponse {
-    fn new(mtype: MessageType, delay_sec: f64) -> Self {
-        MockResponse {
-            response: Message::new(mtype, 0, 0, None).unwrap(),
-            delay_sec,
-            auto_id: true,
-            immediate_followup: false,
-        }
-    }
+// Logger and temporary directory setup.
 
-    fn new_with_id(mtype: MessageType, mid: u8, cid: u16, delay_sec: f64) -> Self {
-        MockResponse {
-            response: Message::new(mtype, mid, cid, None).unwrap(),
-            delay_sec,
-            auto_id: false,
-            immediate_followup: false,
-        }
-    }
-
-    fn new_with_id_followup(mtype: MessageType, mid: u8, cid: u16, delay_sec: f64) -> Self {
-        MockResponse {
-            response: Message::new(mtype, mid, cid, None).unwrap(),
-            delay_sec,
-            auto_id: false,
-            immediate_followup: true,
-        }
-    }
-}
-
-fn start_mock_server(
-    sock: UdpSocket,
-    mut responses: Vec<MockResponse>,
-    received: &Arc<Mutex<Vec<Message>>>,
-) -> JoinHandle<()> {
-    sock.set_read_timeout(Some(time::Duration::from_millis(100)))
-        .expect("MockServer Failed to set read timeout");
-    let received_clone = received.clone();
-
-    // launch server thread.
-    let handle = thread::spawn(move || {
-        println!("MockServer started with {} response", responses.len());
-        let mut buf = [0u8; MESSAGE_LEN_MAX];
-        let mut seq = 0;
-        // send response based on pre-defined params.
-        while seq < responses.len() {
-            match sock.recv_from(&mut buf) {
-                Ok((size, addr)) => {
-                    // parse request.
-                    let message = Message::from_str(str::from_utf8(&buf[..size]).unwrap()).unwrap();
-                    let req_mid = message.mid;
-                    let req_cid = message.cid;
-                    println!("MockServer recv {:?}", message);
-                    // store request.
-                    {
-                        let mut received_clone = received_clone.lock().unwrap();
-                        received_clone.push(message);
-                    }
-                    // response.
-                    loop {
-                        if let Some(r) = responses.get_mut(seq) {
-                            // delay for response.
-                            if r.delay_sec > 0.0 {
-                                println!("MockServer delay {} sec", r.delay_sec);
-                                std::thread::sleep(time::Duration::from_secs_f64(r.delay_sec));
-                            }
-                            // send.
-                            if r.auto_id {
-                                r.response.mid = req_mid;
-                                r.response.cid = req_cid;
-                            }
-                            let _ = sock.send_to(r.response.to_str().unwrap().as_bytes(), addr);
-                            println!("MockServer respond {:?}", r.response);
-
-                            let followup = r.immediate_followup;
-                            seq += 1;
-                            if followup && seq < responses.len() {
-                                println!("MockServer immediate followup");
-                                continue; // next response without recv.
-                            }
-                        }
-                        break;
-                    }
-                }
-                Err(e) => {
-                    println!("MockServer recv error {}", e);
-                    break;
-                }
-            }
-        }
-        // collect remaining request, such as retransmission.
-        match sock.set_nonblocking(true) {
-            Ok(_) => {
-                loop {
-                    match sock.recv_from(&mut buf) {
-                        Ok((size, _addr)) => {
-                            // parse request.
-                            let message =
-                                Message::from_str(str::from_utf8(&buf[..size]).unwrap()).unwrap();
-                            println!("MockServer recv remaining {:?}", message);
-                            {
-                                let mut received_clone = received_clone.lock().unwrap();
-                                received_clone.push(message);
-                            }
-                            continue; // keep reading until the buffer is empty.
-                        }
-                        Err(_) => {
-                            break; // buffer is empty or error.
-                        }
-                    }
-                }
-                let _ = sock.set_nonblocking(false);
-            }
-            Err(_) => {
-                // do nothing.
-            }
-        }
-        println!(
-            "MockServer exit with {} request",
-            received_clone.lock().unwrap().len()
-        );
-    });
-
-    return handle;
-}
-
+/// Initializes the test logger once across unit tests.
 fn init_test_logger() {
     let _ = flexi_logger::Logger::try_with_str("trace")
         .unwrap()
@@ -158,820 +46,636 @@ fn init_test_logger() {
         .start();
 }
 
+#[cfg(unix)]
+static NEXT_TEMP_DIR_ID: AtomicU64 = AtomicU64::new(0);
+
+/// RAII guard for a short temporary directory that is automatically deleted on drop.
+#[cfg(unix)]
+struct TempDir {
+    path: PathBuf,
+}
+
+#[cfg(unix)]
+impl TempDir {
+    /// Creates a unique short directory under the OS temp directory so socket paths stay below `sun_path` limits.
+    fn new(prefix: &str) -> Self {
+        let seq = NEXT_TEMP_DIR_ID.fetch_add(1, Ordering::Relaxed);
+        let dir_name = format!("{}-{}-{}", prefix, std::process::id(), seq);
+        let path = std::env::temp_dir().join(dir_name);
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        Self { path }
+    }
+
+    /// Returns a child path inside the temporary directory.
+    fn join(&self, name: &str) -> PathBuf {
+        self.path.join(name)
+    }
+}
+
+#[cfg(unix)]
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+// In-memory mock transport for RitsuClient contract tests.
+
+/// Captured arguments of one `ClientTransport::send_request` invocation.
+struct RecordedCall {
+    request: Message,
+    timeout_sec: f64,
+    retry_count: u32,
+}
+
+/// Scripted `ClientTransport` mock requiring no sockets, threads, or sleeps.
+struct MockTransport {
+    outcomes: VecDeque<SendOutcome>,
+    calls: Arc<Mutex<Vec<RecordedCall>>>,
+}
+
+impl ClientTransport for MockTransport {
+    fn send_request(
+        &mut self,
+        request: &Message,
+        timeout_sec: f64,
+        retry_count: u32,
+    ) -> SendOutcome {
+        self.calls.lock().unwrap().push(RecordedCall {
+            request: request.clone(),
+            timeout_sec,
+            retry_count,
+        });
+        self.outcomes
+            .pop_front()
+            .expect("MockTransport received more calls than scripted outcomes")
+    }
+}
+
+/// Builds a connected `RitsuClient` backed by a `MockTransport`.
+fn connected_client_with_mock(
+    config: RitsuClientConfig,
+    outcomes: Vec<SendOutcome>,
+) -> (RitsuClient, Arc<Mutex<Vec<RecordedCall>>>) {
+    let endpoint = RitsuEndpoint::udp("127.0.0.1", 7878);
+    let mut client = RitsuClient::new_with_config(endpoint, 5, config);
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let mock = MockTransport {
+        outcomes: outcomes.into(),
+        calls: Arc::clone(&calls),
+    };
+    client.transport = Some(Box::new(mock));
+    client.connected = true;
+    (client, calls)
+}
+
+/// Builds a response message matching a `MockTransport` test scenario.
+fn make_response(mtype: MessageType, mid: u8, cid: u16) -> Message {
+    Message::new(mtype, mid, cid, None).unwrap()
+}
+
+// Declarative mock responders for real-transport lifecycle smoke tests.
+
+/// Builds a protocol reply matching the incoming request's IDs (adding `version` for `Joined`).
+fn build_reply(mtype: MessageType, mid: u8, cid: u16) -> Message {
+    let extras = if mtype == MessageType::Joined {
+        Some(vec![("version".to_string(), PROTOCOL_VERSION.to_string())])
+    } else {
+        None
+    };
+    Message::new(mtype, mid, cid, extras).unwrap()
+}
+
+/// Spawns a UDP responder that replies sequentially with `replies` and records received requests.
+fn spawn_udp_responder(
+    sock: UdpSocket,
+    replies: Vec<MessageType>,
+) -> (Arc<Mutex<Vec<Message>>>, JoinHandle<()>) {
+    sock.set_read_timeout(Some(Duration::from_millis(500)))
+        .unwrap();
+    let recorded = Arc::new(Mutex::new(Vec::new()));
+    let recorded_clone = Arc::clone(&recorded);
+
+    let handle = thread::spawn(move || {
+        let mut buf = [0u8; MESSAGE_LEN_MAX];
+        for reply_type in replies {
+            let (size, addr) = sock.recv_from(&mut buf).unwrap();
+            let req = Message::from_str(str::from_utf8(&buf[..size]).unwrap()).unwrap();
+            let resp = build_reply(reply_type, req.mid, req.cid);
+            recorded_clone.lock().unwrap().push(req);
+            sock.send_to(resp.to_str().unwrap().as_bytes(), addr)
+                .unwrap();
+        }
+    });
+
+    (recorded, handle)
+}
+
+/// Runs a sequential LF-framed responder over an accepted stream socket.
+fn run_stream_responder<S: Read + Write>(
+    mut stream: S,
+    replies: Vec<MessageType>,
+    recorded: Arc<Mutex<Vec<Message>>>,
+) {
+    let mut decoder = StreamDecoder::new();
+    let mut buf = [0u8; 1024];
+
+    for reply_type in replies {
+        let req = loop {
+            let n = stream.read(&mut buf).unwrap();
+            assert!(n > 0, "unexpected EOF on mock stream responder");
+            let (consumed, status) = decoder.decode_step(&buf[..n]);
+            assert_eq!(consumed, n, "unexpected trailing bytes in request frame");
+            if let DecodeStatus::Message(msg) = status.unwrap() {
+                break msg;
+            }
+        };
+        let resp = build_reply(reply_type, req.mid, req.cid);
+        recorded.lock().unwrap().push(req);
+        let frame = encode_frame(&resp).unwrap();
+        stream.write_all(frame.as_bytes()).unwrap();
+        stream.flush().unwrap();
+    }
+}
+
+/// Spawns a single-connection TCP responder that replays `replies`.
+fn spawn_tcp_responder(
+    listener: TcpListener,
+    replies: Vec<MessageType>,
+) -> (Arc<Mutex<Vec<Message>>>, JoinHandle<()>) {
+    let recorded = Arc::new(Mutex::new(Vec::new()));
+    let recorded_clone = Arc::clone(&recorded);
+    let handle = thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_millis(500)))
+            .unwrap();
+        run_stream_responder(stream, replies, recorded_clone);
+    });
+    (recorded, handle)
+}
+
+/// Spawns a single-connection UDS responder that replays `replies`.
+#[cfg(unix)]
+fn spawn_uds_responder(
+    listener: UnixListener,
+    replies: Vec<MessageType>,
+) -> (Arc<Mutex<Vec<Message>>>, JoinHandle<()>) {
+    let recorded = Arc::new(Mutex::new(Vec::new()));
+    let recorded_clone = Arc::clone(&recorded);
+    let handle = thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_millis(500)))
+            .unwrap();
+        run_stream_responder(stream, replies, recorded_clone);
+    });
+    (recorded, handle)
+}
+
+/// Returns an unused loopback port by binding and immediately dropping an ephemeral TCP listener.
+fn unused_tcp_port() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.local_addr().unwrap().port()
+}
+
+/// Executes the standard 6-step client lifecycle and verifies all recorded requests and final state.
+fn assert_client_lifecycle(
+    mut client: RitsuClient,
+    recorded: &Arc<Mutex<Vec<Message>>>,
+    server: JoinHandle<()>,
+) {
+    // Join.
+    assert!(client.join());
+    assert!(client.is_connected());
+    assert!(client.startup);
+
+    // Ready (startup) switches `startup` to false, followed by Done.
+    let first_start = client.wait_next();
+    assert_eq!(first_start.mtype, MessageType::Start);
+    assert!(!client.startup);
+    let first_done = client.notify_done();
+    assert_eq!(first_done.mtype, MessageType::Ok);
+
+    // Ready (running), followed by Done.
+    let second_start = client.wait_next();
+    assert_eq!(second_start.mtype, MessageType::Start);
+    let second_done = client.notify_done();
+    assert_eq!(second_done.mtype, MessageType::Ok);
+
+    // Exit.
+    client.exit();
+    server.join().unwrap();
+
+    // Verify disconnected state and exact request sequence.
+    assert!(!client.is_connected());
+    assert!(client.transport.is_none());
+    let reqs = recorded.lock().unwrap();
+    assert_eq!(reqs.len(), 6);
+    assert_eq!(reqs[0].mtype, MessageType::Join);
+    assert_eq!(reqs[0].get_extra("version").unwrap(), "1");
+    assert_eq!(reqs[1].mtype, MessageType::Ready);
+    assert_eq!(reqs[2].mtype, MessageType::Done);
+    assert_eq!(reqs[3].mtype, MessageType::Ready);
+    assert_eq!(reqs[4].mtype, MessageType::Done);
+    assert_eq!(reqs[5].mtype, MessageType::Exit);
+}
+
+// -----
+// Tests.
+
+// Join API tests.
+
 #[test]
-fn test_join() {
+fn test_join_success_and_already_joined_skip() {
     init_test_logger();
 
-    // create objects.
+    // Setup UDP responder expecting only one Join.
     let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
     let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
+    let (recorded, server) = spawn_udp_responder(sock, vec![MessageType::Joined]);
+    let mut client = RitsuClient::new(RitsuEndpoint::udp("127.0.0.1", port), 1, 0.1, 1.0);
 
-    // setup condition.
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
+    // First join succeeds; second join is skipped while already connected.
+    assert!(client.join());
+    assert!(client.join());
+    server.join().unwrap();
+
+    assert!(client.connected);
+    assert!(client.startup);
+    let reqs = recorded.lock().unwrap();
+    assert_eq!(reqs.len(), 1);
+    assert_eq!(reqs[0].mtype, MessageType::Join);
+    assert_eq!(reqs[0].get_extra("version").unwrap(), "1");
+}
+
+#[test]
+fn test_join_rejected_releases_transport() {
+    init_test_logger();
+
+    // Setup TCP responder rejecting Join with Error.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (_recorded, server) = spawn_tcp_responder(listener, vec![MessageType::Error]);
+    let mut client = RitsuClient::new(RitsuEndpoint::tcp("127.0.0.1", port), 1, 0.1, 1.0);
+
+    let joined = client.join();
+    server.join().unwrap();
+
+    assert!(!joined);
+    assert!(!client.connected);
+    assert!(client.transport.is_none());
+}
+
+#[test]
+fn test_join_connect_failure_leaves_disconnected() {
+    init_test_logger();
+
+    let port = unused_tcp_port();
+    let endpoint = RitsuEndpoint::tcp("127.0.0.1", port);
+    let mut config = RitsuClientConfig::for_endpoint(&endpoint, 0.1, 1.0);
+    config.timeout_sec_join = 0.2;
+    let mut client = RitsuClient::new_with_config(endpoint, 1, config);
+
+    let joined = client.join();
+
+    assert!(!joined);
+    assert!(!client.connected);
+    assert!(client.transport.is_none());
+}
+
+// Wait Next API tests.
+
+#[test]
+fn test_wait_next_uses_startup_then_running_config() {
+    init_test_logger();
+
+    // Configure distinct startup and running timeouts/retries.
+    let endpoint = RitsuEndpoint::udp("127.0.0.1", 7878);
+    let mut config = RitsuClientConfig::for_endpoint(&endpoint, 0.5, 10.0);
+    config.timeout_sec_ready_startup = 4.0;
+    config.retry_count_ready_startup = 7;
+    config.timeout_sec_ready = 1.2;
+    config.retry_count_ready = 3;
+    let (mut client, calls) = connected_client_with_mock(
+        config,
+        vec![
+            SendOutcome::Response(make_response(MessageType::Start, 1, 5)),
+            SendOutcome::Response(make_response(MessageType::Start, 2, 5)),
+        ],
+    );
+
+    // First call uses startup config; second call uses running config.
+    let first = client.wait_next();
+    assert!(!client.startup);
+    let second = client.wait_next();
+
+    assert_eq!(first.mtype, MessageType::Start);
+    assert_eq!(second.mtype, MessageType::Start);
+    let recorded = calls.lock().unwrap();
+    assert_eq!(recorded.len(), 2);
+    assert_eq!(recorded[0].request.mtype, MessageType::Ready);
+    assert_eq!(recorded[0].timeout_sec, 4.0);
+    assert_eq!(recorded[0].retry_count, 7);
+    assert_eq!(recorded[1].request.mtype, MessageType::Ready);
+    assert_eq!(recorded[1].timeout_sec, 1.2);
+    assert_eq!(recorded[1].retry_count, 3);
+}
+
+#[test]
+fn test_wait_next_returns_start_skip_late_and_error() {
+    init_test_logger();
+
+    let expected_types = [
+        MessageType::Start,
+        MessageType::Skip,
+        MessageType::Late,
+        MessageType::Error,
     ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
+    let outcomes = expected_types
+        .iter()
+        .enumerate()
+        .map(|(i, &mtype)| SendOutcome::Response(make_response(mtype, (i + 1) as u8, 5)))
+        .collect();
+    let config = RitsuClientConfig::for_endpoint(&RitsuEndpoint::udp("127.0.0.1", 7878), 0.1, 1.0);
+    let (mut client, _calls) = connected_client_with_mock(config, outcomes);
 
-    // do.
-    let ret = client.join();
-    let _ = mock_handle.join();
-    // check result.
-    assert_eq!(ret, true);
-    assert_eq!(client.connected, true);
-    assert_eq!(client.startup, true);
-    {
-        let requests = requests.lock().unwrap();
-        assert_eq!(requests.len(), 1);
-        assert_eq!(requests[0].mtype, MessageType::Join);
-        assert_eq!(requests[0].get_extra("version").unwrap(), "1");
+    for expected in expected_types {
+        let resp = client.wait_next();
+        assert_eq!(resp.mtype, expected);
+        assert!(client.connected);
+        assert!(!client.startup);
     }
 }
 
 #[test]
-fn test_join_retry_ok() {
+#[should_panic]
+fn test_wait_next_panics_when_disconnected() {
     init_test_logger();
 
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-    client.config.retry_sec_join = 0.030;
+    let mut client = RitsuClient::new(RitsuEndpoint::udp("127.0.0.1", 7878), 0, 0.1, 1.0);
+    let _ = client.wait_next();
+}
 
-    // setup condition.
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, client.config.retry_sec_join + 0.030),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
+// Notify Done API tests.
 
-    // do.
-    let ret = client.join();
-    let _ = mock_handle.join();
-    // check result.
-    assert_eq!(ret, true);
-    assert_eq!(client.connected, true);
-    assert_eq!(client.startup, true);
-    {
-        let requests = requests.lock().unwrap();
-        assert!(requests.len() > 1);
-        assert_eq!(requests[0].mtype, MessageType::Join);
-        assert_eq!(requests[1].mtype, MessageType::Join);
-    }
+#[test]
+fn test_notify_done_uses_done_config_and_returns_ok() {
+    init_test_logger();
+
+    let endpoint = RitsuEndpoint::udp("127.0.0.1", 7878);
+    let mut config = RitsuClientConfig::for_endpoint(&endpoint, 0.1, 1.0);
+    config.timeout_sec_done = 0.25;
+    config.retry_count_done = 4;
+    let (mut client, calls) = connected_client_with_mock(
+        config,
+        vec![SendOutcome::Response(make_response(MessageType::Ok, 1, 5))],
+    );
+
+    let resp = client.notify_done();
+
+    assert_eq!(resp.mtype, MessageType::Ok);
+    let recorded = calls.lock().unwrap();
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].request.mtype, MessageType::Done);
+    assert_eq!(recorded[0].timeout_sec, 0.25);
+    assert_eq!(recorded[0].retry_count, 4);
 }
 
 #[test]
-fn test_join_retry_ng() {
+#[should_panic]
+fn test_notify_done_panics_when_disconnected() {
     init_test_logger();
 
-    // create objects.
+    let mut client = RitsuClient::new(RitsuEndpoint::udp("127.0.0.1", 7878), 0, 0.1, 1.0);
+    let _ = client.notify_done();
+}
+
+// Exit API tests.
+
+#[test]
+fn test_exit_sends_exit_and_releases_transport() {
+    init_test_logger();
+
+    let endpoint = RitsuEndpoint::udp("127.0.0.1", 7878);
+    let mut config = RitsuClientConfig::for_endpoint(&endpoint, 0.1, 1.0);
+    config.timeout_sec_exit = 0.35;
+    config.retry_count_exit = 6;
+    let (mut client, calls) = connected_client_with_mock(
+        config,
+        vec![SendOutcome::Response(make_response(MessageType::Ok, 1, 5))],
+    );
+
+    client.exit();
+
+    assert!(!client.connected);
+    assert!(client.transport.is_none());
+    let recorded = calls.lock().unwrap();
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].request.mtype, MessageType::Exit);
+    assert_eq!(recorded[0].timeout_sec, 0.35);
+    assert_eq!(recorded[0].retry_count, 6);
+}
+
+#[test]
+fn test_exit_noop_when_disconnected() {
+    init_test_logger();
+
+    let mut client = RitsuClient::new(RitsuEndpoint::udp("127.0.0.1", 7878), 0, 0.1, 1.0);
+    client.exit();
+
+    assert!(!client.connected);
+    assert!(client.transport.is_none());
+}
+
+#[test]
+fn test_exit_releases_transport_even_on_failure() {
+    init_test_logger();
+
+    let config = RitsuClientConfig::for_endpoint(&RitsuEndpoint::udp("127.0.0.1", 7878), 0.1, 1.0);
+    let (mut client, calls) = connected_client_with_mock(
+        config,
+        vec![SendOutcome::Failed {
+            close_transport: false,
+        }],
+    );
+
+    client.exit();
+
+    assert!(!client.connected);
+    assert!(client.transport.is_none());
+    assert_eq!(calls.lock().unwrap().len(), 1);
+}
+
+// Protocol state and transport failure handling tests.
+
+#[test]
+fn test_message_id_wraps_from_0_to_9() {
+    init_test_logger();
+
+    let outcomes = (0..12)
+        .map(|_| SendOutcome::Response(make_response(MessageType::Start, 0, 5)))
+        .collect();
+    let config = RitsuClientConfig::for_endpoint(&RitsuEndpoint::udp("127.0.0.1", 7878), 0.1, 1.0);
+    let (mut client, calls) = connected_client_with_mock(config, outcomes);
+
+    for _ in 0..12 {
+        let _ = client.wait_next();
+    }
+
+    let mids: Vec<u8> = calls
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|c| c.request.mid)
+        .collect();
+    assert_eq!(mids, vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2]);
+}
+
+#[test]
+fn test_server_error_response_keeps_connection_and_sends_exit() {
+    init_test_logger();
+
+    let config = RitsuClientConfig::for_endpoint(&RitsuEndpoint::tcp("127.0.0.1", 7878), 0.1, 1.0);
+    let server_error = Message::new(
+        MessageType::Error,
+        1,
+        5,
+        Some(vec![("reason".to_string(), "Shutdown".to_string())]),
+    )
+    .unwrap();
+    let (mut client, calls) = connected_client_with_mock(
+        config,
+        vec![
+            SendOutcome::Response(server_error),
+            SendOutcome::Response(make_response(MessageType::Ok, 2, 5)),
+        ],
+    );
+
+    // Server-sent ERROR keeps connection open so subsequent exit() sends EXIT.
+    let resp = client.wait_next();
+    assert_eq!(resp.mtype, MessageType::Error);
+    assert_eq!(resp.get_extra("reason").unwrap(), "Shutdown");
+    assert!(client.is_connected());
+
+    client.exit();
+    assert!(!client.is_connected());
+    assert!(client.transport.is_none());
+    let recorded = calls.lock().unwrap();
+    assert_eq!(recorded.len(), 2);
+    assert_eq!(recorded[0].request.mtype, MessageType::Ready);
+    assert_eq!(recorded[1].request.mtype, MessageType::Exit);
+}
+
+#[test]
+fn test_transport_failure_keeps_connection_when_close_false() {
+    init_test_logger();
+
+    let config = RitsuClientConfig::for_endpoint(&RitsuEndpoint::udp("127.0.0.1", 7878), 0.1, 1.0);
+    let (mut client, _calls) = connected_client_with_mock(
+        config,
+        vec![SendOutcome::Failed {
+            close_transport: false,
+        }],
+    );
+
+    let resp = client.wait_next();
+
+    assert_eq!(resp.mtype, MessageType::Error);
+    assert!(client.is_connected());
+    assert!(client.transport.is_some());
+}
+
+#[test]
+fn test_transport_failure_closes_connection_when_close_true() {
+    init_test_logger();
+
+    let config = RitsuClientConfig::for_endpoint(&RitsuEndpoint::tcp("127.0.0.1", 7878), 0.1, 1.0);
+    let (mut client, calls) = connected_client_with_mock(
+        config,
+        vec![SendOutcome::Failed {
+            close_transport: true,
+        }],
+    );
+
+    // Failure closes transport immediately; subsequent exit() sends nothing.
+    let resp = client.wait_next();
+    assert_eq!(resp.mtype, MessageType::Error);
+    assert!(!client.is_connected());
+    assert!(client.transport.is_none());
+
+    client.exit();
+    assert!(!client.is_connected());
+    assert_eq!(calls.lock().unwrap().len(), 1);
+}
+
+// Transport lifecycle smoke tests.
+
+#[test]
+fn test_udp_client_lifecycle() {
+    init_test_logger();
+
     let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
     let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-    client.config.retry_sec_join = 0.030;
-
-    // setup condition.
-    let retry_count: u32 = client.config.retry_count_join;
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(
+    let (recorded, server) = spawn_udp_responder(
+        sock,
+        vec![
             MessageType::Joined,
-            // Add a margin of 0.100s to ensure mock responds after client exhausts all retries.
-            client.config.retry_sec_join * (retry_count as f64 + 1.0) + 0.100,
-        ),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let ret = client.join();
-    let _ = mock_handle.join();
-    // check result.
-    assert_eq!(ret, false);
-    assert_eq!(client.connected, false);
-    assert_eq!(client.startup, true);
-    {
-        let requests = requests.lock().unwrap();
-        assert_eq!(requests.len(), (1 + retry_count) as usize);
-        assert_eq!(requests[0].mtype, MessageType::Join);
-        assert_eq!(requests[1].mtype, MessageType::Join);
-        assert_eq!(requests.last().unwrap().mtype, MessageType::Join);
-    }
-}
-
-#[test]
-fn test_join_precond() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-
-    // setup condition.
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let _ = client.join();
-    let ret = client.join(); // check already connected.
-    let _ = mock_handle.join();
-    // check result.
-    assert_eq!(ret, true);
-    assert_eq!(client.connected, true);
-    assert_eq!(client.startup, true);
-}
-
-#[test]
-fn test_ready_startup() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-    client.config.retry_sec_ready_startup = 0.1;
-    client.config.retry_count_ready_startup = 2;
-
-    // setup condition.
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-        // Ready.
-        MockResponse::new(
             MessageType::Start,
-            client.config.retry_sec_ready_startup / 2.0,
-        ),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let _ = client.join();
-    let ret = client.wait_next();
-    let _ = mock_handle.join();
-    // check result.
-    assert_eq!(ret.mtype, MessageType::Start);
-    assert_eq!(client.connected, true);
-    assert_eq!(client.startup, false);
-    {
-        let requests = requests.lock().unwrap();
-        assert_eq!(requests.len(), 2);
-        assert_eq!(requests[0].mtype, MessageType::Join);
-        assert_eq!(requests[1].mtype, MessageType::Ready);
-    }
-}
-
-#[test]
-fn test_ready_startup_retry_ok() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-    client.config.retry_sec_ready_startup = 0.1;
-    client.config.retry_count_ready_startup = 2;
-
-    // setup condition.
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-        // Ready.
-        MockResponse::new(
-            MessageType::Start,
-            client.config.retry_sec_ready_startup + 0.030,
-        ),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let _ = client.join();
-    let ret = client.wait_next();
-    let _ = mock_handle.join();
-    // check result.
-    assert_eq!(ret.mtype, MessageType::Start);
-    assert_eq!(client.connected, true);
-    assert_eq!(client.startup, false);
-    {
-        let requests = requests.lock().unwrap();
-        assert!(requests.len() > 2);
-        assert_eq!(requests[0].mtype, MessageType::Join);
-        assert_eq!(requests[1].mtype, MessageType::Ready);
-        assert_eq!(requests[2].mtype, MessageType::Ready);
-    }
-}
-
-#[test]
-fn test_ready_startup_retry_ng() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-    client.config.retry_sec_ready_startup = 0.1;
-    client.config.retry_count_ready_startup = 2;
-
-    // setup condition.
-    let retry_count: u32 = client.config.retry_count_ready_startup;
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-        // Ready.
-        MockResponse::new(
-            MessageType::Start,
-            // Add a margin of 0.100s to ensure mock responds after client exhausts all retries.
-            client.config.retry_sec_ready_startup * (retry_count as f64 + 1.0) + 0.100,
-        ),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let _ = client.join();
-    let ret = client.wait_next();
-    let _ = mock_handle.join();
-    // check result.
-    assert_eq!(ret.mtype, MessageType::Error);
-    assert_eq!(client.connected, true);
-    assert_eq!(client.startup, false);
-    {
-        let requests = requests.lock().unwrap();
-        assert_eq!(requests.len(), (2 + retry_count) as usize);
-        assert_eq!(requests[0].mtype, MessageType::Join);
-        assert_eq!(requests[1].mtype, MessageType::Ready);
-        assert_eq!(requests.last().unwrap().mtype, MessageType::Ready);
-    }
-}
-
-#[test]
-#[should_panic]
-fn test_ready_startup_precond() {
-    init_test_logger();
-
-    // create objects.
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", 7878, 0, 0.1, 1.0);
-    client.config.retry_sec_ready_startup = 0.1;
-    client.config.retry_count_ready_startup = 2;
-
-    // setup condition.
-    // do nothing.
-
-    // do.
-    let _ = client.wait_next(); // without join.
-    // check result.
-    // should panic.
-}
-
-#[test]
-fn test_ready() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-    client.config.retry_sec_ready_startup = 0.1;
-    client.config.retry_count_ready_startup = 2;
-
-    // setup condition.
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-        // Ready.
-        MockResponse::new(MessageType::Start, 0.0),
-        // Done.
-        MockResponse::new(MessageType::Ok, 0.0),
-        // Ready.
-        MockResponse::new(MessageType::Start, client.config.retry_sec_ready / 2.0),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let _ = client.join();
-    let _ = client.wait_next();
-    let _ = client.notify_done();
-    let ret = client.wait_next();
-    let _ = mock_handle.join();
-    // check result.
-    assert_eq!(ret.mtype, MessageType::Start);
-    assert_eq!(client.connected, true);
-    assert_eq!(client.startup, false);
-    {
-        let requests = requests.lock().unwrap();
-        assert_eq!(requests.len(), 4);
-        assert_eq!(requests[0].mtype, MessageType::Join);
-        assert_eq!(requests[1].mtype, MessageType::Ready);
-        assert_eq!(requests[2].mtype, MessageType::Done);
-        assert_eq!(requests[3].mtype, MessageType::Ready);
-    }
-}
-
-#[test]
-fn test_ready_retry_ok() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-    client.config.retry_sec_ready_startup = 0.1;
-    client.config.retry_count_ready_startup = 2;
-
-    // setup condition.
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-        // Ready.
-        MockResponse::new(MessageType::Start, 0.0),
-        // Done.
-        MockResponse::new(MessageType::Ok, 0.0),
-        // Ready.
-        MockResponse::new(MessageType::Start, client.config.retry_sec_ready + 0.030),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let _ = client.join();
-    let _ = client.wait_next();
-    let _ = client.notify_done();
-    let ret = client.wait_next();
-    let _ = mock_handle.join();
-    // check result.
-    assert_eq!(ret.mtype, MessageType::Start);
-    assert_eq!(client.connected, true);
-    assert_eq!(client.startup, false);
-    {
-        let requests = requests.lock().unwrap();
-        assert!(requests.len() > 4);
-        assert_eq!(requests[0].mtype, MessageType::Join);
-        assert_eq!(requests[1].mtype, MessageType::Ready);
-        assert_eq!(requests[2].mtype, MessageType::Done);
-        assert_eq!(requests[3].mtype, MessageType::Ready);
-        assert_eq!(requests[4].mtype, MessageType::Ready);
-    }
-}
-
-#[test]
-fn test_ready_retry_ng() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-    client.config.retry_sec_ready_startup = 0.1;
-    client.config.retry_count_ready_startup = 2;
-
-    // setup condition.
-    let retry_count: u32 = client.config.retry_count_ready;
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-        // Ready.
-        MockResponse::new(MessageType::Start, 0.0),
-        // Done.
-        MockResponse::new(MessageType::Ok, 0.0),
-        // Ready.
-        MockResponse::new(
-            MessageType::Start,
-            // Add a margin of 0.100s to ensure mock responds after client exhausts all retries.
-            client.config.retry_sec_ready * (retry_count as f64 + 1.0) + 0.100,
-        ),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let _ = client.join();
-    let _ = client.wait_next();
-    let _ = client.notify_done();
-    let ret = client.wait_next();
-    let _ = mock_handle.join();
-    // check result.
-    assert_eq!(ret.mtype, MessageType::Error);
-    assert_eq!(client.connected, true);
-    assert_eq!(client.startup, false);
-    {
-        let requests = requests.lock().unwrap();
-        assert_eq!(requests.len(), (4 + retry_count) as usize);
-        assert_eq!(requests[0].mtype, MessageType::Join);
-        assert_eq!(requests[1].mtype, MessageType::Ready);
-        assert_eq!(requests[2].mtype, MessageType::Done);
-        assert_eq!(requests[3].mtype, MessageType::Ready);
-        assert_eq!(requests[4].mtype, MessageType::Ready);
-        assert_eq!(requests.last().unwrap().mtype, MessageType::Ready);
-    }
-}
-
-#[test]
-fn test_ready_skip() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-
-    // setup condition.
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-        // Ready -> Skip.
-        MockResponse::new(MessageType::Skip, 0.0),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let _ = client.join();
-    let ret = client.wait_next();
-    let _ = mock_handle.join();
-
-    // check result.
-    assert_eq!(ret.mtype, MessageType::Skip);
-    assert_eq!(client.connected, true);
-    assert_eq!(client.startup, false);
-}
-
-#[test]
-fn test_ready_late() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-
-    // setup condition.
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-        // Ready -> Late.
-        MockResponse::new(MessageType::Late, 0.0),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let _ = client.join();
-    let ret = client.wait_next();
-    let _ = mock_handle.join();
-
-    // check result.
-    assert_eq!(ret.mtype, MessageType::Late);
-    assert_eq!(client.connected, true);
-    assert_eq!(client.startup, false);
-}
-
-#[test]
-fn test_ready_error() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-
-    // setup condition.
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-        // Ready -> Error.
-        MockResponse::new(MessageType::Error, 0.0),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let _ = client.join();
-    let ret = client.wait_next();
-    let _ = mock_handle.join();
-
-    // check result.
-    assert_eq!(ret.mtype, MessageType::Error);
-    assert_eq!(client.connected, true);
-    assert_eq!(client.startup, false);
-}
-
-#[test]
-fn test_done() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-
-    // setup condition.
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-        // Ready.
-        MockResponse::new(MessageType::Start, 0.0),
-        // Done.
-        MockResponse::new(MessageType::Ok, 0.0),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let _ = client.join();
-    let _ = client.wait_next();
-    let ret = client.notify_done();
-    let _ = mock_handle.join();
-
-    // check result.
-    assert_eq!(ret.mtype, MessageType::Ok);
-    assert_eq!(client.connected, true);
-    assert_eq!(client.startup, false);
-}
-
-#[test]
-fn test_ready_mid_mismatch() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-    client.config.retry_sec_ready = 0.1;
-    client.config.retry_count_ready = 2;
-
-    // setup condition.
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-        // Ready -> Mismatch MID, then immediate followup.
-        MockResponse::new_with_id_followup(MessageType::Start, 9, 0, 0.0), // mid 9 instead of 2
-        // Ready -> Correct MID.
-        MockResponse::new_with_id(MessageType::Start, 2, 0, 0.0), // mid 2
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let _ = client.join();
-    let ret = client.wait_next();
-    let _ = mock_handle.join();
-
-    // check result.
-    assert_eq!(ret.mtype, MessageType::Start);
-    {
-        let requests = requests.lock().unwrap();
-        // Join + Ready(only 1 attempt, even after mismatch because it should keep waiting)
-        assert_eq!(requests.len(), 2);
-        assert_eq!(requests[0].mtype, MessageType::Join);
-        assert_eq!(requests[1].mtype, MessageType::Ready);
-        assert_eq!(requests[1].mid, 2);
-    }
-}
-
-#[test]
-fn test_ready_cid_mismatch() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 10, 0.1, 1.0);
-    client.config.retry_sec_ready = 0.1;
-    client.config.retry_count_ready = 2;
-
-    // setup condition.
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-        // Ready -> Mismatch CID (99 instead of 10), then immediate followup.
-        MockResponse::new_with_id_followup(MessageType::Start, 2, 99, 0.0),
-        // Ready -> Correct MID and CID.
-        MockResponse::new_with_id(MessageType::Start, 2, 10, 0.0),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let _ = client.join();
-    let ret = client.wait_next();
-    let _ = mock_handle.join();
-
-    // check result.
-    assert_eq!(ret.mtype, MessageType::Start);
-    {
-        let requests = requests.lock().unwrap();
-        // Join + Ready(only 1 attempt, even after mismatch because it should keep waiting)
-        assert_eq!(requests.len(), 2);
-        assert_eq!(requests[0].mtype, MessageType::Join);
-        assert_eq!(requests[1].mtype, MessageType::Ready);
-        assert_eq!(requests[1].mid, 2);
-        assert_eq!(requests[1].cid, 10);
-    }
-}
-
-#[test]
-fn test_done_retry_ng() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-    client.config.retry_sec_done = 0.030;
-
-    // setup condition.
-    let retry_count: u32 = client.config.retry_count_done;
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-        // Ready.
-        MockResponse::new(MessageType::Start, 0.0),
-        // Done.
-        MockResponse::new(
             MessageType::Ok,
-            // Add a margin of 0.100s to ensure mock responds after client exhausts all retries.
-            client.config.retry_sec_done * (retry_count as f64 + 1.0) + 0.100,
-        ),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let _ = client.join();
-    let _ = client.wait_next();
-    let ret = client.notify_done();
-    let _ = mock_handle.join();
-    // check result.
-    assert_eq!(ret.mtype, MessageType::Error);
-    assert_eq!(client.connected, true);
-    assert_eq!(client.startup, false);
-    {
-        let requests = requests.lock().unwrap();
-        assert_eq!(requests.len(), (3 + retry_count) as usize);
-        assert_eq!(requests[0].mtype, MessageType::Join);
-        assert_eq!(requests[1].mtype, MessageType::Ready);
-        assert_eq!(requests[2].mtype, MessageType::Done);
-        assert_eq!(requests[3].mtype, MessageType::Done);
-        assert_eq!(requests.last().unwrap().mtype, MessageType::Done);
-    }
-}
-
-#[test]
-#[should_panic]
-fn test_done_precond() {
-    init_test_logger();
-
-    // create objects.
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", 7878, 0, 0.1, 1.0);
-
-    // setup condition.
-    // do nothing.
-
-    // do.
-    let _ = client.notify_done();
-    // check result.
-    // should panic.
-}
-
-#[test]
-fn test_exit() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-
-    // setup condition.
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-        // Exit.
-        MockResponse::new(MessageType::Ok, client.config.retry_sec_exit / 2.0),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let _ = client.join();
-    client.exit();
-    let _ = mock_handle.join();
-    // check result.
-    assert_eq!(client.connected, false);
-    assert_eq!(client.startup, true);
-    assert_eq!(client.sock.is_none(), true);
-    {
-        let requests = requests.lock().unwrap();
-        assert_eq!(requests.len(), 2);
-        assert_eq!(requests[0].mtype, MessageType::Join);
-        assert_eq!(requests[1].mtype, MessageType::Exit);
-    }
-}
-
-#[test]
-fn test_exit_retry_ok() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-    client.config.retry_sec_exit = 0.030;
-
-    // setup condition.
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-        // Exit.
-        MockResponse::new(MessageType::Ok, client.config.retry_sec_exit + 0.030),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
-
-    // do.
-    let _ = client.join();
-    client.exit();
-    let _ = mock_handle.join();
-    // check result.
-    assert_eq!(client.connected, false);
-    assert_eq!(client.startup, true);
-    assert_eq!(client.sock.is_none(), true);
-    {
-        let requests = requests.lock().unwrap();
-        assert!(requests.len() > 1);
-        assert_eq!(requests[0].mtype, MessageType::Join);
-        assert_eq!(requests[1].mtype, MessageType::Exit);
-        assert_eq!(requests[2].mtype, MessageType::Exit);
-    }
-}
-
-#[test]
-fn test_exit_retry_ng() {
-    init_test_logger();
-
-    // create objects.
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", port, 0, 0.1, 1.0);
-    client.config.retry_sec_exit = 0.030;
-
-    // setup condition.
-    let retry_count: u32 = client.config.retry_count_exit;
-    let responses: Vec<MockResponse> = vec![
-        // Join.
-        MockResponse::new(MessageType::Joined, 0.0),
-        // Exit.
-        MockResponse::new(
+            MessageType::Start,
             MessageType::Ok,
-            // Add a margin of 0.100s to ensure mock responds after client exhausts all retries.
-            client.config.retry_sec_exit * (retry_count as f64 + 1.0) + 0.100,
-        ),
-    ];
-    let requests: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(vec![]));
-    let mock_handle = start_mock_server(sock, responses, &requests);
+            MessageType::Ok,
+        ],
+    );
+    let client = RitsuClient::new(RitsuEndpoint::udp("127.0.0.1", port), 1, 0.1, 1.0);
 
-    // do.
-    let _ = client.join();
-    client.exit();
-    let _ = mock_handle.join();
-    // check result.
-    assert_eq!(client.connected, false);
-    assert_eq!(client.startup, true);
-    assert_eq!(client.sock.is_none(), true);
-    {
-        let requests = requests.lock().unwrap();
-        assert_eq!(requests.len(), (2 + retry_count) as usize);
-        assert_eq!(requests[0].mtype, MessageType::Join);
-        assert_eq!(requests[1].mtype, MessageType::Exit);
-        assert_eq!(requests[2].mtype, MessageType::Exit);
-        assert_eq!(requests.last().unwrap().mtype, MessageType::Exit);
-    }
+    assert_client_lifecycle(client, &recorded, server);
 }
 
 #[test]
-fn test_exit_precond() {
+fn test_tcp_client_lifecycle() {
     init_test_logger();
 
-    // create objects.
-    let mut client: RitsuClient = RitsuClient::new("127.0.0.1", 7878, 0, 0.1, 1.0);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (recorded, server) = spawn_tcp_responder(
+        listener,
+        vec![
+            MessageType::Joined,
+            MessageType::Start,
+            MessageType::Ok,
+            MessageType::Start,
+            MessageType::Ok,
+            MessageType::Ok,
+        ],
+    );
+    let client = RitsuClient::new(RitsuEndpoint::tcp("127.0.0.1", port), 7, 0.1, 1.0);
 
-    // setup condition.
-    // do nothing.
+    assert_client_lifecycle(client, &recorded, server);
+}
 
-    // do.
-    client.exit(); // without join.
-    // check result.
-    assert_eq!(client.connected, false);
-    assert_eq!(client.startup, true);
-    assert_eq!(client.sock.is_none(), true);
+#[cfg(unix)]
+#[test]
+fn test_uds_client_lifecycle() {
+    init_test_logger();
+
+    let dir = TempDir::new("rt-cli-uds");
+    let sock_path = dir.join("s.sock");
+    let listener = UnixListener::bind(&sock_path).unwrap();
+    let (recorded, server) = spawn_uds_responder(
+        listener,
+        vec![
+            MessageType::Joined,
+            MessageType::Start,
+            MessageType::Ok,
+            MessageType::Start,
+            MessageType::Ok,
+            MessageType::Ok,
+        ],
+    );
+    let client = RitsuClient::new(RitsuEndpoint::uds(&sock_path), 3, 0.1, 1.0);
+
+    assert_client_lifecycle(client, &recorded, server);
 }

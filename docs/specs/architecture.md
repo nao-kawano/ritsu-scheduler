@@ -17,7 +17,12 @@ graph TD
 
         CC[ClientConnector]
         CTr["&laquo;interface&raquo;<br/>ClientTransport"]
+        TCo["&laquo;interface&raquo;<br/>TransportControl"]
         UT[UdpTransport]
+        TT[TcpTransport]
+        UDS[UdsTransport]
+        UR[UdpRuntime]
+        SR[StreamRuntime]
 
         Main --> CC
         Main --> CG
@@ -27,7 +32,13 @@ graph TD
         CT -.-> IT
 
         CC --> CTr
+        CC --> TCo
         CTr -.-> UT
+        CTr -.-> TT
+        CTr -.-> UDS
+        UT --> UR
+        TT --> SR
+        UDS --> SR
     end
 
     %% Config Project
@@ -53,7 +64,7 @@ graph TD
 
     %% Message Project
     subgraph "ritsu-message-rs (Common)"
-        Msg[Message Struct / Types]
+        Msg[Message / Framing]
     end
 
     %% Visualization Project
@@ -75,11 +86,12 @@ graph TD
     CCL ~~~ Msg
 
     %% Communication Flow
-    UT <-.->|UDP| RCL
-    UT <-.->|UDP| PCL
-    UT <-.->|UDP| CCL
+    CTr <-.->|UDP / TCP / UDS| RCL
+    CTr <-.->|UDP / TCP / UDS| PCL
+    CTr <-.->|UDP / TCP / UDS| CCL
 
     %% Styling
     style CT fill:#f9f9f9,stroke:#666,stroke-dasharray: 5 5
     style CTr fill:#f9f9f9,stroke:#666,stroke-dasharray: 5 5
+    style TCo fill:#f9f9f9,stroke:#666,stroke-dasharray: 5 5
 ```

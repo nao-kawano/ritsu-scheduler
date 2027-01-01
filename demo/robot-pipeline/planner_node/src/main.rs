@@ -17,7 +17,7 @@ use std::io::{self, Write};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use ritsu_client::{MessageType, RitsuClient};
+use ritsu_client::{MessageType, RitsuClient, RitsuEndpoint};
 
 // -----------------------------------------------------------------------------
 // Node Identity & Scheduler Constants
@@ -101,7 +101,8 @@ fn main() {
     let mut rng = SimpleRng::new(seed);
 
     // Join Ritsu scheduler as client 40 (join barrier after ai_vision_node and odometry_node).
-    let mut client = RitsuClient::new(HOST, PORT, CLIENT_ID, INTERVAL_SEC, STARTUP_WAIT_SEC);
+    let endpoint = RitsuEndpoint::udp(HOST, PORT);
+    let mut client = RitsuClient::new(endpoint, CLIENT_ID, INTERVAL_SEC, STARTUP_WAIT_SEC);
     if !client.join() {
         println!("[{NODE_NAME}] Failed to join server at {HOST}:{PORT}");
         wait_for_enter();

@@ -48,7 +48,24 @@ pub enum ParseError {
     InvalidMessageId,
     InvalidClientId,
     MessageTooLong,
+    InvalidCharacter,
 }
+
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let msg = match self {
+            ParseError::TypeNotFound => "message type not found or unknown",
+            ParseError::MessageIdNotFound => "message ID separator not found",
+            ParseError::InvalidMessageId => "invalid message ID",
+            ParseError::InvalidClientId => "invalid client ID",
+            ParseError::MessageTooLong => "message exceeds maximum length",
+            ParseError::InvalidCharacter => "message contains forbidden CR or LF character",
+        };
+        f.write_str(msg)
+    }
+}
+
+impl std::error::Error for ParseError {}
 
 /* -------------------------------------------------------------------------- */
 
@@ -112,8 +129,13 @@ impl fmt::Display for MessageType {
 
 /* -------------------------------------------------------------------------- */
 
+/// Returns `true` if the string contains CR (`\r`) or LF (`\n`).
+fn contains_line_break(s: &str) -> bool {
+    s.bytes().any(|b| b == b'\r' || b == b'\n')
+}
+
 /// Message for Ritsu.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Message {
     /// Message Type.
     pub mtype: MessageType,
@@ -165,6 +187,9 @@ impl Message {
     pub fn from_str(msg: &str) -> Result<Self, ParseError> {
         if msg.len() > MESSAGE_LEN_MAX {
             return Err(ParseError::MessageTooLong);
+        }
+        if contains_line_break(msg) {
+            return Err(ParseError::InvalidCharacter);
         }
         let (msg_header_str, msg_payload_str) =
             msg.split_once(":").ok_or(ParseError::TypeNotFound)?;
@@ -242,6 +267,9 @@ impl Message {
         .unwrap();
 
         for (k, v) in &self.extras {
+            if contains_line_break(k) || contains_line_break(v) {
+                return Err(ParseError::InvalidCharacter);
+            }
             msg.push(',');
             if v.is_empty() {
                 msg.push_str(k);

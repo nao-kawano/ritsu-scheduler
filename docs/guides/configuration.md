@@ -89,32 +89,64 @@ By default, the server reads `config.toml` from the current working directory, b
 
 ### Server Transport Configuration (Section: `[server_config.transport]`)
 
-Server communication settings are defined in the `[server_config.transport]` sub-table (placed after scalar keys under `[server_config]`) and tagged by `type` to support future transport extensions:
+Server communication settings are defined in the `[server_config.transport]` sub-table (placed after scalar keys under `[server_config]`) and tagged by `type`:
 
 ```toml
+# UDP (default)
 [server_config.transport]
 type = "udp"
 addr = "127.0.0.1"
 port = 7878
+
+# TCP
+[server_config.transport]
+type = "tcp"
+addr = "127.0.0.1"
+port = 7878
+
+# UDS (Unix/Linux SOCK_STREAM)
+[server_config.transport]
+type = "uds"
+path = "/tmp/ritsu.sock"
 ```
+
+#### Choosing a Transport
+
+| Transport | Characteristics | Recommended Use Cases | Platform / Constraints |
+| :--- | :--- | :--- | :--- |
+| **`udp`** | Lowest overhead, connectionless datagrams; tolerates transient packet loss via client retransmission. | Ultra-low-latency and short-cycle control on loopback or trusted LANs. | All platforms; packet loss can trigger `Late` cascades (consider `max_consecutive_faults >= 4` to absorb a single retry). |
+| **`tcp`** | Reliable, ordered byte stream with `TCP_NODELAY`; eliminates packet-loss `Late` cascades. | Medium-to-long cycles (hundreds of ms to minutes), multi-host deployments, and traversing firewalls, VPNs, or tunnels. | All platforms; slightly higher kernel and connection overhead than UDP or UDS. |
+| **`uds`** | Local Unix Domain Socket (`SOCK_STREAM`); combines lossless ordered delivery with low jitter, low overhead, and no port conflicts. | Single-host (or shared-volume container) pipelines on Unix/Linux requiring both speed and zero packet loss. | Same host only; Unix/Linux only (server runtime); socket path `<= 103` UTF-8 bytes. |
 
 #### Transport Protocol (Key: `type`)
 
-- **Requirement**: Required | **Type**: String | **Allowed Values**: `"udp"`
-- Specifies the transport protocol for scheduler communication (currently `"udp"`; extensible for future transports).
+- **Requirement**: Required | **Type**: String | **Allowed Values**: `"udp"`, `"tcp"`, `"uds"`
+- Specifies the transport protocol for scheduler communication.
+- Configuration parsing and validation support all three variants across all platforms (including `ritsu-vis` on Windows). At runtime, `"uds"` (`SOCK_STREAM`) is supported on Unix/Linux servers only.
 
 #### Bind Address (Key: `addr`)
 
-- **Requirement**: Required (for `type = "udp"`) | **Type**: String (IPv4 address)
+- **Requirement**: Required (for `type = "udp"` and `type = "tcp"`) | **Type**: String (IPv4 address)
 - Specifies the IPv4 bind address for the server socket (e.g., `"127.0.0.1"` for loopback-only access, `"0.0.0.0"` for all network interfaces in Docker or multi-host deployments).
 - Must be a valid IPv4 address (IPv6 addresses, hostnames, leading-zero octets, and empty strings are rejected).
 
 #### Port (Key: `port`)
 
-- **Requirement**: Required (for `type = "udp"`) | **Type**: Integer (`u16`) | **Range**: `1` – `65535`
-- Specifies the UDP port number for scheduler communication (e.g., `7878`).
+- **Requirement**: Required (for `type = "udp"` and `type = "tcp"`) | **Type**: Integer (`u16`) | **Range**: `1` – `65535`
+- Specifies the UDP or TCP port number for scheduler communication (e.g., `7878`).
 - Must not be `0`.
 - **Note:** Ports `1`–`1023` are accepted by validation, though binding them may require elevated privileges depending on the OS.
+
+#### Socket Path (Key: `path`)
+
+- **Requirement**: Required (for `type = "uds"`) | **Type**: String (filesystem path)
+- Specifies the Unix Domain Socket (`SOCK_STREAM`) path for server communication (e.g., `"/tmp/ritsu.sock"` or `"./ritsu.sock"`).
+- **Validation Rules**:
+  - Must not be empty or whitespace-only.
+  - Must not contain NUL bytes (`\0`).
+  - UTF-8 byte length must be `<= 103` bytes (cross-platform `sun_path` safe limit).
+- **Relative Path Resolution**: Relative paths are resolved relative to the directory containing the configuration file (`--config`), matching `log_file_dir`. The server also verifies the resolved path length against the OS `sun_path` limit at startup.
+- **Runtime Behavior**: On startup, a stale socket file with no active listener (`ConnectionRefused`) is removed before binding; an actively listening socket or a non-socket file causes startup to fail without removing it. On graceful shutdown, the server removes the socket file it created.
 
 ### Client Configuration (Section: `[[client_configs]]`)
 
@@ -183,8 +215,8 @@ Per-client configuration options:
   - Evaluated on each of this client's own target cycles (independent of other clients' `interval`).
   - Incremented by `1` whenever the client is in `Overrun`, `Late`, or `Skip` state at cycle start.
   - Reset to `0` **only** upon normal completion (`Running -> Idle`), absorbing transient single-cycle spikes while still detecting chronic overruns, unresponsive hangs, and cascaded skips.
-- **No Lower-Bound Constraint**: Any non-zero value (`1`–`255`) is accepted, allowing strict single-fault stops (`1`) on lossless transports such as loopback.
-- **UDP Packet Loss Guidance**: Because `ritsu-client-rs` defaults to a `READY` retransmission timeout of `interval_sec * 2.2`, a single lost packet when execution completes late within a target period `T` (e.g., after `0.8T`) can cause up to 3 consecutive `Late` target cycles before recovery (`d + 2.2T < 3.2T < 4.0T`). Over UDP, setting **`4` or higher** is recommended if you want to tolerate a single packet loss retry without triggering fail-safe shutdown.
+- **No Lower-Bound Constraint**: Any non-zero value (`1`–`255`) is accepted, allowing strict single-fault stops (`1`) on lossless transports such as UDS, TCP, or loopback.
+- **UDP Packet Loss Guidance**: Because the Ritsu client libraries default to a `READY` retransmission timeout of `interval_sec * 2.2`, a single lost packet when execution completes late within a target period `T` (e.g., after `0.8T`) can cause up to 3 consecutive `Late` target cycles before recovery (`d + 2.2T < 3.2T < 4.0T`). Over UDP, setting **`4` or higher** is recommended if you want to tolerate a single packet loss retry without triggering fail-safe shutdown.
 
 #### Display Name (Key: `display_name`)
 
@@ -285,9 +317,9 @@ Specifically:
 
 ### Path Resolution Rules
 
-Relative directory paths for file logging are resolved differently depending on the source to match typical operational expectations:
+Relative paths are resolved differently depending on the source to match typical operational expectations:
 
-- **TOML `log_file_dir`**: Resolved relative to the **directory containing the configuration file (`--config`)**. This ensures predictable behavior when distributing the binary and configuration file together as a package.
+- **TOML `log_file_dir` and UDS `transport.path`**: Resolved relative to the **directory containing the configuration file (`--config`)**. This ensures predictable behavior when distributing the binary and configuration file together as a package.
 - **CLI `--log-file-dir`**: Resolved relative to the **current working directory**, adhering to standard command-line tool conventions.
 - Absolute paths are used as-is in both cases.
 

@@ -28,3 +28,4 @@ pub use config::SchedulerConfigError;
 pub use config::ServerConfig;
 pub use config::ServerConfigError;
 pub use config::TransportConfig;
+pub use config::UDS_PATH_MAX_LEN;

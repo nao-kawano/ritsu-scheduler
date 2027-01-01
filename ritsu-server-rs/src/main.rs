@@ -19,7 +19,7 @@
 #[allow(unused_imports)]
 use log::{debug, error, info, trace, warn};
 
-use ritsu_config::SchedulerConfig;
+use ritsu_config::{SchedulerConfig, TransportConfig};
 #[cfg(feature = "perf-log")]
 use ritsu_message::MessageType;
 
@@ -128,6 +128,26 @@ fn resolve_log_config(args: &Args, config: &SchedulerConfig) -> Result<LogConfig
 
 /* -------------------------------------------------------------------------- */
 
+/// Resolves a relative UDS socket path against the configuration file's parent directory.
+/// Leaves empty/whitespace-only paths, absolute paths, and non-UDS transports unchanged.
+fn resolve_transport_config(config_path: &str, transport: &TransportConfig) -> TransportConfig {
+    match transport {
+        TransportConfig::Uds { path } => {
+            if path.trim().is_empty() || Path::new(path).is_absolute() {
+                return transport.clone();
+            }
+            let config_dir = Path::new(config_path).parent().unwrap_or(Path::new(""));
+            let resolved = config_dir.join(path);
+            TransportConfig::Uds {
+                path: resolved.to_string_lossy().into_owned(),
+            }
+        }
+        TransportConfig::Udp { .. } | TransportConfig::Tcp { .. } => transport.clone(),
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+
 /// Reads and parses the configuration file into SchedulerConfig.
 /// Returns both the parsed configuration and the raw file content.
 fn read_config(path: &str) -> Result<(SchedulerConfig, String), String> {
@@ -194,6 +214,8 @@ impl PerfMetrics {
             let time_start_send = self.time_start_send.unwrap_or(time::Instant::now());
             let elapsed_q_wait = time_start_proc.saturating_duration_since(time_recv);
             let elapsed_proc = time_start_send.saturating_duration_since(time_start_proc);
+            // Note: elapsed_send measures command queue enqueue plus waker notification latency;
+            // actual socket I/O executes asynchronously on the transport thread.
             let elapsed_send = time_finish.saturating_duration_since(time_start_send);
             let elapsed_total = time_finish.saturating_duration_since(time_recv);
             info!(
@@ -247,6 +269,8 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let resolved_transport =
+        resolve_transport_config(&args.config, &config.server_config.transport);
 
     // Resolve logging configuration and initialize asynchronous logger.
     let log_cfg = match resolve_log_config(&args, &config) {
@@ -266,7 +290,7 @@ fn main() -> ExitCode {
 
     info!("# Starting Ritsu server v{}", env!("CARGO_PKG_VERSION"));
     info!("- Config file: {}", args.config);
-    info!("- Transport: {}", config.server_config.transport);
+    info!("- Transport: {}", resolved_transport);
     info!("- Log level: {}", log_cfg.console_level_display());
     if let Some(ref dir) = log_cfg.file_dir {
         let log_path = dir.join(format!("{}.log", log_cfg.file_basename));
@@ -325,7 +349,7 @@ fn main() -> ExitCode {
 
     // Setup client connector.
     let tx_client = tx.clone();
-    let transport = match create_transport(&config.server_config.transport) {
+    let transport = match create_transport(&resolved_transport) {
         Ok(t) => t,
         Err(e) => {
             error!("Failed to initialize transport: {}", e);

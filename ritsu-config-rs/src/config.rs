@@ -27,11 +27,18 @@ mod config_test;
 
 /* -------------------------------------------------------------------------- */
 
+/// Cross-platform safe maximum length (in UTF-8 bytes) for a UDS socket path
+/// (based on macOS `sun_path` 104 bytes minus 1 NUL terminator).
+/// NOTE: Mirrors `UDS_PATH_MAX_LEN` in `ritsu-vis-rs/src/types/config.ts`.
+pub const UDS_PATH_MAX_LEN: usize = 103;
+
 /// Transport configuration for the server.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum TransportConfig {
     Udp { addr: String, port: u16 },
+    Tcp { addr: String, port: u16 },
+    Uds { path: String },
 }
 
 impl Default for TransportConfig {
@@ -47,7 +54,19 @@ impl std::fmt::Display for TransportConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Udp { addr, port } => write!(f, "udp ({}:{})", addr, port),
+            Self::Tcp { addr, port } => write!(f, "tcp ({}:{})", addr, port),
+            Self::Uds { path } => write!(f, "uds ({})", path),
         }
+    }
+}
+
+/// Validates an IPv4 address and non-zero port, appending any error messages to `errors`.
+fn validate_ipv4_endpoint(addr: &str, port: u16, errors: &mut Vec<String>) {
+    if addr.parse::<Ipv4Addr>().is_err() {
+        errors.push(format!("Invalid IPv4 address '{}'", addr));
+    }
+    if port == 0 {
+        errors.push("Port must be between 1 and 65535 (got 0)".to_string());
     }
 }
 
@@ -56,12 +75,22 @@ impl TransportConfig {
     pub fn validate(&self) -> Result<(), Vec<String>> {
         let mut errors = Vec::new();
         match self {
-            Self::Udp { addr, port } => {
-                if addr.parse::<Ipv4Addr>().is_err() {
-                    errors.push(format!("Invalid IPv4 address '{}'", addr));
+            Self::Udp { addr, port } | Self::Tcp { addr, port } => {
+                validate_ipv4_endpoint(addr, *port, &mut errors);
+            }
+            Self::Uds { path } => {
+                if path.trim().is_empty() {
+                    errors.push("UDS socket path must not be empty".to_string());
                 }
-                if *port == 0 {
-                    errors.push("Port must be between 1 and 65535 (got 0)".to_string());
+                if path.as_bytes().contains(&0) {
+                    errors.push("UDS socket path must not contain NUL bytes".to_string());
+                }
+                if path.len() > UDS_PATH_MAX_LEN {
+                    errors.push(format!(
+                        "UDS socket path exceeds maximum length of {} bytes (got {} bytes)",
+                        UDS_PATH_MAX_LEN,
+                        path.len()
+                    ));
                 }
             }
         }
