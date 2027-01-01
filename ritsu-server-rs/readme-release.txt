@@ -47,10 +47,13 @@ Alternatively, you can specify any configuration file path using the options abo
 
 For detailed specifications and further details, please refer to the documents in the "docs/" directory of the GitHub repository.
 Particularly useful documents include:
-- docs/guides/configuration.md   : Configuration rules, command-line overrides, and precedence.
+- docs/guides/getting-started.md : Step-by-step tutorial for integrating scripts and analyzing logs.
+- docs/guides/configuration.md   : Configuration rules, transport options (UDP/TCP/UDS), and CLI overrides.
 - docs/specs/logging.md          : Logging guidelines, levels, and rotation specifications.
 - docs/specs/message-sequence.md : Communication sequence between server and clients.
-- docs/specs/state-management.md : Process state transitions and lifecycles.
+- docs/specs/state-management.md : Client state transitions and lifecycles.
+- docs/specs/udp-packet-loss.md  : Retransmission control and session protection for UDP transport.
+- docs/specs/stream-framing.md   : Wire framing and connection lifecycle for TCP and UDS transports.
 
 GitHub Repository:
 https://github.com/nao-kawano/ritsu-scheduler
