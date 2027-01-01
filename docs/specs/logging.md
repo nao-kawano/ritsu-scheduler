@@ -17,7 +17,7 @@ The server outputs logs in the following structured format:
 
 | Level | Description | Usage Examples |
 | :--- | :--- | :--- |
-| **ERROR** | Critical failures that prevent the server from continuing. | Port binding failure, configuration corruption. |
+| **ERROR** | Critical failures that prevent the server from continuing. | Transport binding failure, configuration corruption. |
 | **WARN** | Abnormal conditions that require attention, including timeout or fail-safe aborts. | `OVERRUN`, `LATE`, `SKIP`, `Retransmit`, `ABORT` (timeout / fail-safe / cycle limit). |
 | **INFO** | Significant system lifecycle events. | Server Start/Stop, Client Join/Exit, Major State transitions. |
 | **DEBUG** | Standard operational events and scheduling decisions. | Cycle Start, Client Start/Done, `<STAT>` transitions. |
@@ -50,7 +50,7 @@ Example:
 
 ### Client Connector Layer
 - Must output `<RECV>` and `<SEND>` logs using the common ClientConnector logic.
-- Abstracts the underlying transport (e.g., UDP).
+- Abstracts the underlying transport (UDP, TCP, UDS).
 
 Example:
 `[TRACE] clients - <RECV> CID:010 MID:2 (Ready)`

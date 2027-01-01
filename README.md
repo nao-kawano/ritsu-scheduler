@@ -21,7 +21,7 @@ Note: Ritsu targets predictable, soft real-time coordination and reproducible ex
 - **Periodic Execution**: Predictable execution based on predefined timing and cycles.
 - **Dependency Management**: Flexible scheduling based on client dependencies (sequential and parallel).
 - **Fail-Safe & Lifecycle Protection**: Predictable handling of deadline overruns, cycle skips, and stalls, with configurable timeouts and consecutive fault limits for automatic coordinated shutdown.
-- **Multi-Language Support**: Lightweight protocol over modular transports (UDP by default), with client libraries for **Rust**, **Python**, and **C/C++**.
+- **Multi-Language Support**: Lightweight protocol over **UDP**, **TCP**, and **Unix Domain Sockets (UDS)**, with client libraries for **Rust**, **Python**, and **C/C++**.
 - **Simulation & Visualization**: Interactive GUI to design and validate schedules before deployment, and analyze actual execution logs against your plan.
 
 **Visualizer Highlights:**
@@ -88,7 +88,7 @@ Keeping multi-language pipelines in sync—whether in robotics, industrial edge 
 
 Ritsu fits alongside your stack as a lightweight, external coordinator:
 
-- **Drop-In & Lightweight**: Keep your launchers and build setups as they are—just add a few lines of standard-library client code over UDP (modular transport) with zero external runtime dependencies.
+- **Drop-In & Lightweight**: Keep your launchers and build setups as they are—just add a few lines of standard-library client code over UDP, TCP, or UDS with zero external runtime dependencies.
 - **Control-Plane Focus**: Coordinates execution timing, DAG dependencies, and lifecycle states while working seamlessly alongside your data transport (such as [Eclipse iceoryx2](demo/iceoryx2-pipeline/README.md), ROS topics, shared memory, or custom IPC).
 - **Deterministic & Fail-Safe**: Handles overruns and cycle skips predictably, supporting both automatic fail-safe shutdown and safe client-side recovery.
 - **Simulate Before You Deploy**: Visually design and validate schedules in `ritsu-vis`, then verify actual runtime logs against your plan.

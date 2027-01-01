@@ -6,7 +6,7 @@ In this tutorial, you will integrate Ritsu into a minimal two-script Python pipe
 
 ## What You Will Build
 
-Ritsu acts as a lightweight, non-intrusive control plane. You keep your existing launchers and data transport (shared memory, queues, sockets, files, or IPC like [Eclipse iceoryx2](../../demo/iceoryx2-pipeline/README.md)), while Ritsu coordinates *when* each client runs over UDP.
+Ritsu acts as a lightweight, non-intrusive control plane. You keep your existing launchers and data transport (shared memory, queues, sockets, files, or IPC like [Eclipse iceoryx2](../../demo/iceoryx2-pipeline/README.md)), while Ritsu coordinates *when* each client runs over UDP, TCP, or Unix Domain Sockets (this tutorial uses UDP).
 
 Here is the pipeline you will build:
 
@@ -142,13 +142,12 @@ Save the following as `ritsu-tutorial/producer.py`. It executes ~30 ms of work p
 ```python
 import sys
 import time
-from ritsu_client import ResponseType, RitsuClient
+from ritsu_client import ResponseType, RitsuClient, UdpEndpoint
 
 
 def main() -> int:
     client = RitsuClient(
-        host="127.0.0.1",
-        port=7878,
+        UdpEndpoint("127.0.0.1", 7878),
         client_id=10,
         interval_sec=0.2,
         startup_wait_sec=30.0,
@@ -204,15 +203,14 @@ Save the following as `ritsu-tutorial/consumer.py`. It executes ~50 ms of work (
 ```python
 import sys
 import time
-from ritsu_client import ResponseType, RitsuClient
+from ritsu_client import ResponseType, RitsuClient, UdpEndpoint
 
 STOP_AFTER_CYCLE = 9  # Run cycles 0..9 (10 cycles total)
 
 
 def main() -> int:
     client = RitsuClient(
-        host="127.0.0.1",
-        port=7878,
+        UdpEndpoint("127.0.0.1", 7878),
         client_id=11,
         interval_sec=0.2,
         startup_wait_sec=30.0,
@@ -264,7 +262,7 @@ if __name__ == "__main__":
     sys.exit(main())
 ```
 
-> **Note:** `wait_next()` returns a `(ResponseType, dict)` tuple, whereas `notify_done()` returns a `ResponseType` directly. See the [Python Client README](../../ritsu-client-py/README.md) for logging levels, retries, and CLI diagnostics.
+> **Note:** `wait_next()` returns a `(ResponseType, dict)` tuple, whereas `notify_done()` returns a `ResponseType` directly. See the [Python Client README](../../ritsu-client-py/README.md) for TCP/UDS endpoints, logging levels, timeout/retry customization, and CLI diagnostics.
 
 ### Using Rust or C/C++?
 
@@ -272,11 +270,14 @@ The scheduling lifecycle is identical across all supported languages:
 
 | Step | Python ([`ritsu-client-py`](../../ritsu-client-py/README.md)) | Rust ([`ritsu-client-rs`](../../ritsu-client-rs/README.md)) | C/C++ ([`ritsu-client-c`](../../ritsu-client-c/README.md)) |
 | :--- | :--- | :--- | :--- |
-| **Initialize** | `RitsuClient(host, port, cid, interval_sec, startup_wait_sec)` | `RitsuClient::new(host, port, cid, interval_sec, startup_wait_sec)` | `ritsu_client_init(&client, host, port, cid, interval_sec, startup_wait_sec)` |
+| **Endpoint** | `endpoint = UdpEndpoint(host, port)` | `let endpoint = RitsuEndpoint::udp(host, port);` | `RitsuEndpoint endpoint = ritsu_endpoint_udp(host, port);` |
+| **Initialize** | `RitsuClient(endpoint, cid, interval_sec, startup_wait_sec)` | `RitsuClient::new(endpoint, cid, interval_sec, startup_wait_sec)` | `ritsu_client_init(&client, &endpoint, cid, interval_sec, startup_wait_sec)` |
 | **Join** | `client.join()` | `client.join()` | `ritsu_client_join(&client)` |
 | **Wait for Trigger** | `resp_type, extras = client.wait_next()` | `let msg = client.wait_next();` | `ritsu_client_wait_next(&client, &msg)` |
 | **Notify Completion** | `client.notify_done()` | `client.notify_done()` | `ritsu_client_notify_done(&client, &msg)` |
 | **Exit** | `client.exit()` | `client.exit()` | `ritsu_client_exit(&client); ritsu_client_cleanup(&client);` |
+
+Switch transports by swapping the endpoint helper for TCP (`TcpEndpoint` / `RitsuEndpoint::tcp` / `ritsu_endpoint_tcp`) or UDS (`UdsEndpoint` / `RitsuEndpoint::uds` / `ritsu_endpoint_uds`).
 
 ## Step 3: Run the Pipeline
 
