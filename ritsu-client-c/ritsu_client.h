@@ -16,9 +16,9 @@
 #define RITSU_CLIENT_H
 
 #define RITSU_CLIENT_VERSION_MAJOR 0
-#define RITSU_CLIENT_VERSION_MINOR 5
+#define RITSU_CLIENT_VERSION_MINOR 6
 #define RITSU_CLIENT_VERSION_PATCH 0
-#define RITSU_CLIENT_VERSION       "0.5.0"
+#define RITSU_CLIENT_VERSION       "0.6.0"
 
 #include <stdbool.h>
 #include <stddef.h>
